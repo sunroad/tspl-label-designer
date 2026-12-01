@@ -19,7 +19,7 @@ interface Props {
   elements: LabelElement[];
   selectedIds: string[];
   zoom: number;
-  showRuler: boolean;
+  rulerMode: 'off' | 'mm' | 'dot';
   onZoomChange: (zoom: number) => void;
   onSelect: (ids: string[]) => void;
   onMove: (updates: MoveUpdate[]) => void;
@@ -40,15 +40,15 @@ function labelCanvasRect(label: LabelSettings): Rect {
 }
 
 export default function Canvas({
-  label, printerOffset, elements, selectedIds, zoom, showRuler, onSelect, onMove, onMoveEnd, onZoomChange,
+  label, printerOffset, elements, selectedIds, zoom, rulerMode, onSelect, onMove, onMoveEnd, onZoomChange,
 }: Props) {
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const footerRef = React.useRef<HTMLDivElement>(null);
   const fitToView = () => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const availableWidth = viewport.clientWidth - 40 - 48 - (showRuler ? 48 : 0);
-    const availableHeight = viewport.clientHeight - 40 - 48 - (showRuler ? 40 : 0)
+    const availableWidth = viewport.clientWidth - 40 - 48 - (rulerMode !== 'off' ? 48 : 0);
+    const availableHeight = viewport.clientHeight - 40 - 48 - (rulerMode !== 'off' ? 40 : 0)
       - (footerRef.current?.offsetHeight ?? 0) - 8;
     if (availableWidth > 0 && availableHeight > 0) {
       onZoomChange(Math.min(availableWidth / label.width, availableHeight / label.height));
@@ -192,7 +192,9 @@ export default function Canvas({
   const offsetX = (label.printOffsetX + printerOffset.x) * zoom * 25.4 / label.dpi;
   const offsetY = (label.printOffsetY + printerOffset.y) * zoom * 25.4 / label.dpi;
   const R = 20; // 上下水平标尺厚度（px）：容纳刻度线 8 + 数字高 9
-  const RV = 24; // 左右垂直标尺厚度（px）：容纳长刻度线 8 + 空隙 3 + 两位数宽约 11
+  // 点刻度数字可达 3–4 位，垂直标尺加宽；毫米刻度两位数够用
+  const RV = rulerMode === 'dot' ? 36 : 24;
+  const rulerUnit = rulerMode === 'dot' ? 'dot' as const : 'mm' as const;
   const guideLines = guides.length > 0 && (
     <g pointerEvents="none">
       {guides.map((g) => {
@@ -243,22 +245,22 @@ export default function Canvas({
       <div style={{ margin: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         {/* 灰色衬底包住整个 3×3 栅格：四角占位，四周标尺，中央画布；标尺与画布边缘精确对齐 */}
         <div style={{ background: '#dfe3ea', padding: 24, borderRadius: 8, boxShadow: 'inset 0 1px 4px rgba(0,0,0,.08)' }}>
-          {showRuler ? (
+          {rulerMode !== 'off' ? (
             <div style={{ display: 'grid', gridTemplateColumns: `${RV}px auto ${RV}px`, gridTemplateRows: `${R}px auto ${R}px` }}>
               {/* 四角空白占位，与标尺同色 */}
               <div style={{ background: '#eef1f5' }} />
-              <Ruler orientation="horizontal" lengthMm={label.width} zoom={zoom} thickness={R} />
+              <Ruler orientation="horizontal" lengthMm={label.width} zoom={zoom} thickness={R} unit={rulerUnit} dpi={label.dpi} />
               <div style={{ background: '#eef1f5' }} />
-              <Ruler orientation="vertical" lengthMm={label.height} zoom={zoom} thickness={RV} />
+              <Ruler orientation="vertical" lengthMm={label.height} zoom={zoom} thickness={RV} unit={rulerUnit} dpi={label.dpi} />
               <svg width={W} height={H}
                 style={{ display: 'block', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)', touchAction: 'none' }}
                 onPointerDown={onCanvasDown} onPointerMove={onCanvasMove}
                 onPointerUp={onCanvasEnd} onPointerCancel={onCanvasEnd}>
                 {svgBody}
               </svg>
-              <Ruler orientation="vertical" lengthMm={label.height} zoom={zoom} thickness={RV} flip />
+              <Ruler orientation="vertical" lengthMm={label.height} zoom={zoom} thickness={RV} unit={rulerUnit} dpi={label.dpi} flip />
               <div style={{ background: '#eef1f5' }} />
-              <Ruler orientation="horizontal" lengthMm={label.width} zoom={zoom} thickness={R} flip />
+              <Ruler orientation="horizontal" lengthMm={label.width} zoom={zoom} thickness={R} unit={rulerUnit} dpi={label.dpi} flip />
               <div style={{ background: '#eef1f5' }} />
             </div>
           ) : (

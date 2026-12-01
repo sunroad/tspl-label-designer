@@ -102,7 +102,12 @@ export default function App() {
   const viewButtonRef = useRef<HTMLButtonElement>(null);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const viewMenuId = useId();
-  const [showRuler, setShowRuler] = useState(true);
+  const [rulerMode, setRulerMode] = useState<'off' | 'mm' | 'dot'>('mm');
+  const [rulerMenuOpen, setRulerMenuOpen] = useState(false);
+  const [rulerMenuPosition, setRulerMenuPosition] = useState({ top: 0, left: 0 });
+  const rulerButtonRef = useRef<HTMLButtonElement>(null);
+  const rulerMenuRef = useRef<HTMLDivElement>(null);
+  const rulerMenuId = useId();
 
   useEffect(() => {
     try { localStorage.setItem(PRINTER_OFFSET_KEY, JSON.stringify(printerOffset)); } catch { /* 无法使用存储时仍可在本次会话调整 */ }
@@ -150,6 +155,29 @@ export default function App() {
       window.removeEventListener('resize', closeOnScroll);
     };
   }, [viewMenuOpen]);
+  useEffect(() => {
+    if (!rulerMenuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!rulerButtonRef.current?.contains(event.target as Node) && !rulerMenuRef.current?.contains(event.target as Node)) setRulerMenuOpen(false);
+    };
+    const closeEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setRulerMenuOpen(false); rulerButtonRef.current?.focus(); }
+    };
+    const closeOnScroll = (event: Event) => {
+      if (!rulerMenuRef.current?.contains(event.target as Node)) setRulerMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeEscape);
+    document.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('resize', closeOnScroll);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeEscape);
+      document.removeEventListener('scroll', closeOnScroll, true);
+      window.removeEventListener('resize', closeOnScroll);
+    };
+  }, [rulerMenuOpen]);
+
 
   // 应用屏幕校准：反推的 PPI → 1:1 倍率，并持久化
   const applyCalibration = (ppi: number) => {
@@ -349,6 +377,22 @@ export default function App() {
       return changed ? { ...doc, elements: aligned } : doc;
     } });
   };
+  const chooseRuler = (mode: 'off' | 'mm' | 'dot') => {
+    setRulerMode(mode);
+    setRulerMenuOpen(false);
+    setToolbarOpen(false);
+    rulerButtonRef.current?.focus();
+  };
+  const toggleRulerMenu = () => {
+    if (rulerMenuOpen) { setRulerMenuOpen(false); return; }
+    setViewMenuOpen(false);
+    const rect = rulerButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuHeight = 112;
+    setRulerMenuPosition({ top: window.innerHeight - rect.bottom < menuHeight && rect.top > menuHeight ? rect.top - menuHeight - 4 : rect.bottom + 4,
+      left: Math.max(4, Math.min(rect.left, window.innerWidth - 124)) });
+    setRulerMenuOpen(true);
+  };
 
   const editingTools = (
     <div className="toolbar-editing">
@@ -364,14 +408,17 @@ export default function App() {
       <span className="toolbar-divider" />
       <AlignToolbar disabled={selectedIds.length < 2} selectedCount={selectedIds.length} onAlign={alignSelected} />
       <span className="toolbar-divider" />
-      <button type="button" aria-label={showRuler ? '关闭标尺' : '开启标尺'} aria-pressed={showRuler} style={iconBtnStyle} onClick={() => setShowRuler((v) => !v)}>
+      <button ref={rulerButtonRef} type="button"
+        aria-label={`选择刻度，当前${rulerMode === 'off' ? '关闭刻度' : rulerMode === 'mm' ? 'MM刻度' : '点刻度'}`}
+        aria-haspopup="menu" aria-expanded={rulerMenuOpen} aria-controls={rulerMenuOpen ? rulerMenuId : undefined}
+        style={iconBtnStyle} onClick={toggleRulerMenu}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
           <rect x="2.5" y="2.5" width="11" height="11" />
           <line x1="6" y1="2.5" x2="6" y2="6.5" />
           <line x1="9.5" y1="2.5" x2="9.5" y2="5" />
           <line x1="2.5" y1="6" x2="6.5" y2="6" />
           <line x1="2.5" y1="9.5" x2="5" y2="9.5" />
-          {!showRuler && <line x1="1" y1="15" x2="15" y2="1" strokeWidth="2" />}
+          {rulerMode === 'off' && <line x1="1" y1="15" x2="15" y2="1" strokeWidth="2" />}
         </svg>
       </button>
     </div>
@@ -387,6 +434,7 @@ export default function App() {
   };
   const toggleViewMenu = () => {
     if (viewMenuOpen) { setViewMenuOpen(false); return; }
+    setRulerMenuOpen(false);
     const rect = viewButtonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const menuHeight = 116;
@@ -394,6 +442,7 @@ export default function App() {
       left: Math.max(4, Math.min(rect.right - 160, window.innerWidth - 164)) });
     setViewMenuOpen(true);
   };
+
 
   const documentActions = (
     <div className="toolbar-actions">
@@ -440,6 +489,12 @@ export default function App() {
             <button key={mode} type="button" role="menuitemradio" aria-checked={viewMode === mode}
               onClick={() => chooseView(mode)}><Icon size={16} strokeWidth={1.8} />{name}</button>)}
         </div>, document.body)}
+      {rulerMenuOpen && createPortal(
+        <div ref={rulerMenuRef} id={rulerMenuId} role="menu" aria-label="选择刻度" className="view-menu" style={{ ...rulerMenuPosition, width: 120 }}>
+          {([['off', '关闭刻度'], ['mm', 'MM刻度'], ['dot', '点刻度']] as const).map(([mode, name]) =>
+            <button key={mode} type="button" role="menuitemradio" aria-checked={rulerMode === mode}
+              onClick={() => chooseRuler(mode)}>{name}</button>)}
+        </div>, document.body)}
       </div>
 
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
@@ -458,7 +513,7 @@ export default function App() {
           selectedIds={selectedIds}
           zoom={zoom}
           onZoomChange={setZoom}
-          showRuler={showRuler}
+          rulerMode={rulerMode}
           onSelect={setSelectedIds}
           onMove={(updates) => dispatch({ type: 'edit', drag: true, change: (doc) => {
             const positions = new Map(updates.map(({ id, x, y }) => [id, { x, y }]));
