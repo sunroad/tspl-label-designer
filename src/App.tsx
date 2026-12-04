@@ -1,9 +1,10 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, Undo2, Redo2, FilePlus2, FileInput, CodeXml, Columns3, PanelLeft, PanelRight, Square, RulerDimensionLine } from 'lucide-react';
+import { Menu, Undo2, Redo2, FilePlus2, FileInput, Columns3, PanelLeft, PanelRight, Square, RulerDimensionLine } from 'lucide-react';
 import type { LabelElement, LabelSettings, PrinterOffset } from './types';
 import { DEFAULT_ELEMENTS, DEFAULT_LABEL } from './defaults';
 import { generateTSPL, getBox } from './lib/tspl';
+import { generateZPL } from './lib/zpl';
 import { parseTSPL } from './lib/parse';
 import { fmt, mm2d, ppiToZoom } from './lib/units';
 import ElementLibrary from './components/ElementLibrary';
@@ -48,6 +49,7 @@ const nid = () => 'e' + uid++;
 // 屏幕 PPI 持久化 key；屏幕是稳定硬件属性，属「设置」类，刷新后保留 1:1 校准
 const PPI_KEY = 'tspl:screenPpi';
 const PRINTER_OFFSET_KEY = 'tspl:printerOffset';
+const languageButtonStyle = { ...iconBtnStyle, width: 42, fontSize: 10, fontWeight: 800, letterSpacing: '0.2px', color: '#3668d9' };
 
 function readPrinterOffset(): PrinterOffset {
   try {
@@ -86,6 +88,7 @@ export default function App() {
   const [screenPpi, setScreenPpi] = useState<number>(() => readScreenPpi());
   const [zoom, setZoom] = useState<number>(() => ppiToZoom(readScreenPpi()) || 4);
   const [showTSPL, setShowTSPL] = useState(false);
+  const [showZPL, setShowZPL] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showCalibrate, setShowCalibrate] = useState(false);
   const [labelInfoOpen, setLabelInfoOpen] = useState(true);
@@ -197,7 +200,8 @@ export default function App() {
   };
 
   const selEl = selectedIds.length === 1 ? elements.find((e) => e.id === selectedIds[0]) ?? null : null;
-  const tsp = generateTSPL(label, elements);
+  const tsp = showTSPL || showImport ? generateTSPL(label, elements) : '';
+  const zpl = showZPL ? generateZPL(label, elements) : null;
   const previewElements = elements.map((el) => previewElement(el, variables));
 
   const updateEl = (id: string, patch: Partial<LabelElement>) =>
@@ -452,7 +456,8 @@ export default function App() {
         setSelectedIds([]);
       }}><FilePlus2 size={16} strokeWidth={1.8} /></button>
       <button type="button" aria-label="导入 TSPL" style={iconBtnStyle} onClick={() => setShowImport(true)}><FileInput size={16} strokeWidth={1.8} /></button>
-      <button type="button" aria-label="查看 / 复制 TSPL" style={iconBtnStyle} onClick={() => setShowTSPL(true)}><CodeXml size={16} strokeWidth={1.8} /></button>
+      <button type="button" aria-label="查看 / 复制 TSPL" style={languageButtonStyle} onClick={() => setShowTSPL(true)}><span aria-hidden="true">TSPL</span></button>
+      <button type="button" aria-label="转换 / 导出 ZPL II" style={languageButtonStyle} onClick={() => setShowZPL(true)}><span aria-hidden="true">ZPL</span></button>
       <span className="toolbar-divider" />
       <button ref={viewButtonRef} type="button" aria-label={`选择视图，当前${viewLabel}`}
         aria-haspopup="menu" aria-expanded={viewMenuOpen} aria-controls={viewMenuOpen ? viewMenuId : undefined}
@@ -561,6 +566,7 @@ export default function App() {
       </div>
 
       {showTSPL && <TsplModal tsp={tsp} onApply={(t) => { applyTSP(t); setShowTSPL(false); }} onClose={() => setShowTSPL(false)} />}
+      {showZPL && zpl && <TsplModal tsp={zpl.code} format="zpl" warnings={zpl.warnings} onClose={() => setShowZPL(false)} />}
       {showImport && (
         <ImportModal
           initialText={tsp}
