@@ -99,19 +99,17 @@ export default function ElementRenderer({
         <g transform={`translate(0 ${inkOffset}) scale(1 ${inkScale})`}>{cells}</g>
       </g>;
     } else {
-      // 自定义 / TTF：等比字体，字高按 3mm 基准估算（与 getBox 一致）
-      const h = 3 * zoom;
+      // 自定义 / TTF：3mm 为 1× 基准；xMult/yMult 可含小数以还原 ZPL 绝对点值
+      const h = 3 * zoom * (el.yMult || 1);
       const metrics = inkMetrics(el.content, h);
       const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
       const scale = inkHeight > 0 ? h / inkHeight : 1;
       inner = (
-        <g transform={`scale(${el.xMult || 1} ${el.yMult || 1})`}>
-          <g transform={`scale(1 ${scale})`}>
-            <text x={0} y={inkHeight > 0 ? metrics.actualBoundingBoxAscent : metrics.fontBoundingBoxAscent}
-              style={{ fontSize: h, fill: '#111', fontFamily: 'monospace', whiteSpace: 'pre' }}>
-              {el.content}
-            </text>
-          </g>
+        <g transform={`scale(1 ${scale})`}>
+          <text x={0} y={inkHeight > 0 ? metrics.actualBoundingBoxAscent : metrics.fontBoundingBoxAscent}
+            style={{ fontSize: h, fill: '#111', fontFamily: 'monospace', whiteSpace: 'pre' }}>
+            {el.content}
+          </text>
         </g>
       );
     }
@@ -188,7 +186,7 @@ export default function ElementRenderer({
   return (
     <g
       key={el.id}
-      transform={`translate(${d2mm(el.x) * zoom},${d2mm(el.y) * zoom}) rotate(${el.rotation ?? 0} ${wp / 2} ${hp / 2})`}
+      transform={`translate(${d2mm(el.x) * zoom},${d2mm(el.y) * zoom}) rotate(${el.rotation ?? 0})`}
       onPointerDown={(e) => onPointerDown(e, el)}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

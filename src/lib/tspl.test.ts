@@ -9,13 +9,14 @@ const qr: Extract<LabelElement, { type: 'qrcode' }> = {
   ecc: 'H', cellWidth: 5, rotation: 0, content: 'MU2610220001',
 };
 
-it('二维码输入 5 点时按 4 点预览，导出仍保留 5 点', () => {
-  expect(getBox(qr)).toEqual({ w: 4 * 29, h: 4 * 29 });
+it('二维码按真实模块数 × 模块宽度估算包围盒', () => {
+  // Version 1 = 21 模块；cellWidth=5 → 105 点
+  expect(getBox(qr)).toEqual({ w: 21 * 5, h: 21 * 5 });
   expect(generateTSPL(DEFAULT_LABEL, [qr])).toContain('QRCODE 36,295,H,5,A,0,"MU2610220001"');
 });
 
-it('二维码模块宽度为 1 点时预览至少保留 1 点', () => {
-  expect(getBox({ ...qr, cellWidth: 1 })).toEqual({ w: 29, h: 29 });
+it('二维码模块宽度为 1 点时边长等于模块数', () => {
+  expect(getBox({ ...qr, cellWidth: 1 })).toEqual({ w: 21, h: 21 });
 });
 
 it('可读条码的包围盒包含下方文字，条纹高度仍按原值导出', () => {

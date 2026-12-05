@@ -31,15 +31,21 @@ function yEdges(r: Rect): number[] {
 }
 
 /**
- * 元素在画布上的轴对齐包围盒（考虑 90°/270° 绕中心旋转后宽高对调）。
- * 平移 (x,y) 时该 AABB 同步平移，故吸附 delta 可直接加回元素坐标。
+ * 元素在画布上的轴对齐包围盒。
+ * 旋转绕元素原点 (x,y) 顺时针（与 TSPL / ZPL ^FO 一致），不是绕中心。
  */
 export function rotatedAabb(x: number, y: number, w: number, h: number, rotation = 0): Rect {
   const r = ((rotation % 360) + 360) % 360;
-  if (r === 90 || r === 270) {
-    const cx = x + w / 2;
-    const cy = y + h / 2;
-    return { x: cx - h / 2, y: cy - w / 2, w: h, h: w };
+  if (r === 90) {
+    // (a,b) → (-b, a)：向左上伸出高度、向下伸出宽度
+    return { x: x - h, y, w: h, h: w };
+  }
+  if (r === 270) {
+    // (a,b) → (b, -a)
+    return { x, y: y - w, w: h, h: w };
+  }
+  if (r === 180) {
+    return { x: x - w, y: y - h, w, h };
   }
   return { x, y, w, h };
 }

@@ -4,7 +4,7 @@ import { Menu, Undo2, Redo2, FilePlus2, FileInput, Columns3, PanelLeft, PanelRig
 import type { LabelElement, LabelSettings, PrinterOffset } from './types';
 import { DEFAULT_ELEMENTS, DEFAULT_LABEL } from './defaults';
 import { generateTSPL, getBox } from './lib/tspl';
-import { generateZPL } from './lib/zpl';
+import { generateZPL, importZPL } from './lib/zpl';
 import { parseTSPL } from './lib/parse';
 import { fmt, mm2d, ppiToZoom } from './lib/units';
 import ElementLibrary from './components/ElementLibrary';
@@ -13,7 +13,7 @@ import LabelInfoPanel from './components/LabelInfoPanel';
 import ElementPropsPanel from './components/ElementPropsPanel';
 import AlignToolbar, { type AlignMode } from './components/AlignToolbar';
 import TsplModal from './components/TsplModal';
-import ImportModal from './components/ImportModal';
+import ImportModal, { type ImportFormat } from './components/ImportModal';
 import CalibrateModal from './components/CalibrateModal';
 import { iconBtnStyle } from './components/ui';
 import VariablePanel from './components/VariablePanel';
@@ -326,8 +326,15 @@ export default function App() {
     if (r.errors.length) console.warn('TSPL 应用提示：', r.errors);
   };
 
-  const doImport = (text: string) => {
-    applyTSP(text);
+  const doImport = (text: string, format: ImportFormat = 'tsc') => {
+    if (format === 'zpl') {
+      const converted = importZPL(text, label.dpi);
+      // eslint-disable-next-line no-console
+      if (converted.warnings.length) console.warn('ZPL 导入提示：', converted.warnings);
+      applyTSP(converted.text);
+    } else {
+      applyTSP(text);
+    }
     setShowImport(false);
   };
 
@@ -455,7 +462,7 @@ export default function App() {
           ? { ...doc, label: DEFAULT_LABEL, elements: [] } : doc });
         setSelectedIds([]);
       }}><FilePlus2 size={16} strokeWidth={1.8} /></button>
-      <button type="button" aria-label="导入 TSPL" style={iconBtnStyle} onClick={() => setShowImport(true)}><FileInput size={16} strokeWidth={1.8} /></button>
+      <button type="button" aria-label="导入打印机指令" style={iconBtnStyle} onClick={() => setShowImport(true)}><FileInput size={16} strokeWidth={1.8} /></button>
       <button type="button" aria-label="查看 / 复制 TSPL" style={languageButtonStyle} onClick={() => setShowTSPL(true)}><span aria-hidden="true">TSPL</span></button>
       <button type="button" aria-label="转换 / 导出 ZPL II" style={languageButtonStyle} onClick={() => setShowZPL(true)}><span aria-hidden="true">ZPL</span></button>
       <span className="toolbar-divider" />

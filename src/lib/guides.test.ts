@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { rotatedAabb, snapRect, unionRects } from './guides';
 
 describe('rotatedAabb', () => {
-  it('keeps box for 0/180', () => {
+  it('0° 不变；180° 绕原点翻到对角', () => {
     expect(rotatedAabb(10, 20, 40, 10, 0)).toEqual({ x: 10, y: 20, w: 40, h: 10 });
-    expect(rotatedAabb(10, 20, 40, 10, 180)).toEqual({ x: 10, y: 20, w: 40, h: 10 });
+    expect(rotatedAabb(10, 20, 40, 10, 180)).toEqual({ x: -30, y: 10, w: 40, h: 10 });
   });
 
-  it('swaps size around center for 90/270', () => {
-    // center (30, 25); after 90 → 10×40 box centered there
-    expect(rotatedAabb(10, 20, 40, 10, 90)).toEqual({ x: 25, y: 5, w: 10, h: 40 });
-    expect(rotatedAabb(10, 20, 40, 10, 270)).toEqual({ x: 25, y: 5, w: 10, h: 40 });
+  it('90°/270° 绕原点 (x,y) 顺时针，宽高对调', () => {
+    // 90: 向左伸出 h、向下伸出 w
+    expect(rotatedAabb(10, 20, 40, 10, 90)).toEqual({ x: 0, y: 20, w: 10, h: 40 });
+    // 270: 向右伸出 h、向上伸出 w
+    expect(rotatedAabb(10, 20, 40, 10, 270)).toEqual({ x: 10, y: -20, w: 10, h: 40 });
   });
 });
 

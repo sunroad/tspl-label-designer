@@ -1,6 +1,39 @@
 import type { LabelElement, LabelSettings } from '../types';
 import { DOT_FONTS, charDotSize, displayWidth, textWidthDots } from './fonts';
 import { mm2d, fmt } from './units';
+import bwipjs from 'bwip-js/browser';
+
+/** bwip scale=1 时 2 用户单位 = 1 模块；失败时按 Version 1（21）兜底。 */
+const qrModuleCache = new Map<string, number>();
+
+export function qrModuleCount(content: string, ecc: string = 'M'): number {
+  const key = `${ecc || 'M'}\0${content || '0'}`;
+  const hit = qrModuleCache.get(key);
+  if (hit) return hit;
+  let modules = 21;
+  try {
+    const svg = bwipjs.toSVG({
+      bcid: 'qrcode',
+      text: content || '0',
+      scale: 1,
+      padding: 0,
+      paddingwidth: 0,
+      paddingheight: 0,
+      ...( { eclevel: ecc || 'M' } as object ),
+    } as Parameters<typeof bwipjs.toSVG>[0]);
+    const units = Number(svg.match(/viewBox="0 0 ([\d.]+)/)?.[1] || 0);
+    if (units > 0) modules = Math.max(21, Math.round(units / 2));
+  } catch {
+    /* 无效内容时用最小版本占位 */
+  }
+  qrModuleCache.set(key, modules);
+  return modules;
+}
+
+/** 二维码画布边长（点）= 模块数 × 模块宽度。 */
+export function qrDotSize(content: string, cellWidth: number, ecc: string = 'M'): number {
+  return qrModuleCount(content, ecc) * Math.max(1, cellWidth);
+}
 
 /** 估算元素包围盒，单位「点(dot)」，与 TSPL 指令数值 1:1；dpi 仅用于非点阵字体的 mm→点估算 */
 export function getBox(el: LabelElement, dpi: number = 203): { w: number; h: number } {
@@ -15,9 +48,11 @@ export function getBox(el: LabelElement, dpi: number = 203): { w: number; h: num
             ? f[1] : charDotSize(el.font, 'A')?.[1] ?? f[1]) * (el.yMult || 1),
         };
       }
-      // 非点阵（TrueType/TTF）无固定点阵，按 3mm 字高折算为点
-      const h = mm2d(3, dpi) * (el.yMult || 1);
-      return { w: Math.max(4, displayWidth(el.content) * h * 0.62 * (el.xMult || 1)), h };
+      // 非点阵（TrueType/TTF）：3mm 为 1× 基准；xMult/yMult 可含小数以还原 ZPL 绝对点值
+      const base = mm2d(3, dpi);
+      const h = base * (el.yMult || 1);
+      const cellW = base * (el.xMult || 1);
+      return { w: Math.max(4, Array.from(el.content).length * cellW), h };
     }
     case 'barcode': {
       let perChar = el.narrow * 11 * 0.85;
@@ -27,8 +62,7 @@ export function getBox(el: LabelElement, dpi: number = 203): { w: number; h: num
         h: el.height + (el.humanReadable === 1 ? mm2d(3, dpi) : 0) };
     }
     case 'qrcode': {
-      // 打印机模块宽度与画布示意相差一级，预览最低保留 1 点。
-      const s = Math.max(1, el.cellWidth - 1) * 29;
+      const s = qrDotSize(el.content, el.cellWidth, el.ecc);
       return { w: s, h: s };
     }
     case 'line':
