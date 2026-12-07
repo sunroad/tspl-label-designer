@@ -13,7 +13,8 @@ import LabelInfoPanel from './components/LabelInfoPanel';
 import ElementPropsPanel from './components/ElementPropsPanel';
 import AlignToolbar, { type AlignMode } from './components/AlignToolbar';
 import TsplModal from './components/TsplModal';
-import ImportModal, { type ImportFormat } from './components/ImportModal';
+import ImportModal from './components/ImportModal';
+import type { ImportFormat } from './lib/importFormat';
 import CalibrateModal from './components/CalibrateModal';
 import { iconBtnStyle } from './components/ui';
 import VariablePanel from './components/VariablePanel';
@@ -326,9 +327,9 @@ export default function App() {
     if (r.errors.length) console.warn('TSPL 应用提示：', r.errors);
   };
 
-  const doImport = (text: string, format: ImportFormat = 'tsc', targetDpi: number = label.dpi, size?: { width: number; height: number }) => {
+  const doImport = (text: string, format: ImportFormat, targetDpi: number) => {
     if (format === 'zpl') {
-      const converted = importZPL(text, targetDpi, size);
+      const converted = importZPL(text, targetDpi);
       // eslint-disable-next-line no-console
       if (converted.warnings.length) console.warn('ZPL 导入提示：', converted.warnings);
       applyTSP(converted.text, targetDpi);
@@ -576,7 +577,6 @@ export default function App() {
       {showZPL && zpl && <TsplModal tsp={zpl.code} format="zpl" warnings={zpl.warnings} onClose={() => setShowZPL(false)} />}
       {showImport && (
         <ImportModal
-          initialText={tsp}
           targetDpi={label.dpi}
           onImport={doImport}
           onClose={() => setShowImport(false)}

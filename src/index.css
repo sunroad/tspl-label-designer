@@ -313,3 +313,174 @@ body {
   .toolbar-menu-content .toolbar-divider { display: none; }
   .toolbar-menu-content .toolbar-editing { column-gap: 6px; row-gap: 10px; }
 }
+
+.import-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(16, 24, 40, .52);
+  backdrop-filter: blur(3px);
+}
+
+.import-dialog {
+  width: min(100%, 660px);
+  max-height: min(760px, calc(100dvh - 32px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e4e7ec;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(16, 24, 40, .22);
+}
+
+.import-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 24px;
+  border-bottom: 1px solid #eaecf0;
+}
+
+.import-heading-icon,
+.import-upload-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #1d4ed8;
+  background: #eff4ff;
+}
+
+.import-heading-icon { width: 42px; height: 42px; border-radius: 12px; }
+.import-heading-text { flex: 1; min-width: 0; }
+.import-heading-text h2 { margin: 0; font-size: 17px; line-height: 1.45; color: #101828; }
+.import-heading-text p { margin: 3px 0 0; font-size: 12px; color: #667085; }
+
+.import-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 7px;
+  color: #667085;
+  background: transparent;
+  cursor: pointer;
+}
+.import-close:hover { background: #f2f4f7; color: #1d2939; }
+
+.import-body { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 18px; }
+.import-label { display: block; font-size: 13px; font-weight: 600; color: #344054; }
+
+.import-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  margin-bottom: 22px;
+  border: 1px solid #e3eaf8;
+  border-radius: 10px;
+  background: #f7faff;
+}
+.import-setting p { margin: 5px 0 0; font-size: 12px; color: #667085; }
+.import-dpi-input {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 114px;
+  height: 36px;
+  padding-right: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+}
+.import-dpi-input input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 11px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d2939;
+}
+.import-dpi-input:focus-within { border-color: #2563eb; box-shadow: 0 0 0 3px #dbeafe; }
+.import-dpi-input span { font-size: 11px; font-weight: 600; color: #98a2b3; }
+
+.import-section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 9px; }
+.import-file-types { font-size: 11px; color: #98a2b3; }
+.import-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 90px;
+  padding: 16px;
+  border: 1.5px dashed #a9bce8;
+  border-radius: 10px;
+  background: #fbfcff;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.import-dropzone:hover, .import-dropzone.is-dragging, .import-dropzone:focus-within { border-color: #2563eb; background: #f1f6ff; }
+.import-dropzone:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
+.import-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.import-upload-icon { width: 42px; height: 42px; border-radius: 10px; }
+.import-upload-copy { display: grid; gap: 5px; flex: 1; min-width: 0; }
+.import-upload-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: #344054; }
+.import-upload-copy small { font-size: 11px; color: #98a2b3; }
+.import-choose-file { padding: 7px 11px; border: 1px solid #c7d7fc; border-radius: 6px; color: #1d4ed8; background: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+.import-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0 16px; color: #98a2b3; font-size: 11px; white-space: nowrap; }
+.import-divider::before, .import-divider::after { content: ''; flex: 1; height: 1px; background: #eaecf0; }
+.import-textarea {
+  display: block;
+  width: 100%;
+  min-height: 168px;
+  margin-top: 9px;
+  padding: 13px 15px;
+  border: 1px solid #d0d5dd;
+  border-radius: 9px;
+  outline: 0;
+  resize: vertical;
+  background: #fcfcfd;
+  color: #1d2939;
+  font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.import-textarea::placeholder { color: #98a2b3; }
+.import-textarea:focus { border-color: #2563eb; background: #fff; box-shadow: 0 0 0 3px #dbeafe; }
+.import-meta { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 10px; }
+.import-status { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #98a2b3; }
+.import-status.is-success { color: #067647; }
+.import-status.is-error { color: #b42318; }
+.import-help { max-width: 54%; font-size: 11px; color: #667085; text-align: right; }
+.import-help summary { display: flex; align-items: center; justify-content: flex-end; gap: 3px; cursor: pointer; list-style: none; white-space: nowrap; }
+.import-help summary::-webkit-details-marker { display: none; }
+.import-help[open] svg { transform: rotate(180deg); }
+.import-help p { margin: 7px 0 0; line-height: 1.6; text-align: left; }
+
+.import-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 24px; border-top: 1px solid #eaecf0; background: #fff; }
+.import-footer > span { font-size: 11px; color: #98a2b3; }
+.import-actions { display: flex; gap: 8px; }
+.import-actions button { min-height: 36px; padding: 0 15px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.import-cancel { border: 1px solid #d0d5dd; background: #fff; color: #344054; }
+.import-cancel:hover { background: #f9fafb; }
+.import-submit { border: 1px solid #1d4ed8; background: #1d4ed8; color: #fff; box-shadow: 0 2px 5px rgba(29, 78, 216, .15); }
+.import-submit:hover:not(:disabled) { background: #1e40af; }
+.import-submit:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+@media (max-width: 520px) {
+  .import-header, .import-footer { padding-left: 16px; padding-right: 16px; }
+  .import-body { padding-left: 16px; padding-right: 16px; }
+  .import-file-types, .import-footer > span { display: none; }
+  .import-choose-file { display: none; }
+  .import-setting { gap: 8px; }
+  .import-dpi-input { width: 96px; }
+}

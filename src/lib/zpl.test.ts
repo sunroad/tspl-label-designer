@@ -57,6 +57,7 @@ it('导入 ZPL 保留旋转、字体名，并把绝对字号反推为倍增', ()
   expect(text).toMatch(/TEXT 112,80,"0",90,6,9,"ROTATE"/);
   expect(text).toContain('TEXT 50,172,"3",270,1,2,"270"');
   const parsed = parseTSPL(text, 203);
+  expect(parsed.label).toMatchObject({ width: 60.1, height: 40, dpi: 203 });
   expect(parsed.elements).toEqual(expect.arrayContaining([
     expect.objectContaining({ type: 'text', font: 'TSS24.BF2', rotation: 0, xMult: 1, yMult: 1, content: '产品' }),
     expect.objectContaining({ type: 'text', font: '0', rotation: 90, xMult: 6, yMult: 9, content: 'ROTATE', x: 112, y: 80 }),

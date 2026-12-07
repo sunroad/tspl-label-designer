@@ -1,106 +1,127 @@
-import { useMemo, useState } from 'react';
-import { tokenizeZpl } from '../lib/zpl';
-import { d2mm, mm2d } from '../lib/units';
-import { btnStyle, btnPrimaryStyle, fieldLabelStyle } from './ui';
-
-export type ImportFormat = 'tsc' | 'zpl';
+import { useId, useRef, useState } from 'react';
+import { Check, ChevronDown, FileCode2, FileUp, X } from 'lucide-react';
+import { detectImportFormat, type ImportFormat } from '../lib/importFormat';
 
 interface Props {
-  initialText: string;
   targetDpi: number;
-  onImport: (text: string, format: ImportFormat, targetDpi: number, size?: { width: number; height: number }) => void;
+  onImport: (text: string, format: ImportFormat, targetDpi: number) => void;
   onClose: () => void;
 }
 
-const FORMATS: { id: ImportFormat; label: string }[] = [
-  { id: 'tsc', label: 'TSPL' },
-  { id: 'zpl', label: 'ZPL II' },
-];
-
-export default function ImportModal({ initialText, targetDpi, onImport, onClose }: Props) {
-  const [text, setText] = useState(initialText);
-  const [format, setFormat] = useState<ImportFormat>('tsc');
+export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
+  const [text, setText] = useState('');
   const [outputDpi, setOutputDpi] = useState(targetDpi);
-  const [widthOverride, setWidthOverride] = useState<string | null>(null);
-  const [heightOverride, setHeightOverride] = useState<string | null>(null);
-  const { widthDots, heightDots } = useMemo(() => tokenizeZpl(text), [text]);
-  const width = widthOverride === null
-    ? (heightOverride !== null && widthDots && heightDots ? Number(heightOverride) * widthDots / heightDots : widthDots ? d2mm(widthDots, outputDpi) : 60)
-    : Number(widthOverride);
-  const height = heightOverride === null
-    ? (widthOverride !== null && widthDots && heightDots ? Number(widthOverride) * heightDots / widthDots : heightDots ? d2mm(heightDots, outputDpi) : 40)
-    : Number(heightOverride);
-  const validSize = Number.isInteger(outputDpi) && outputDpi > 0 && width > 0 && height > 0;
-  const dimensionMismatch = widthDots > 0 && heightDots > 0 && widthOverride !== null && heightOverride !== null
-    && Math.abs(widthDots / width - heightDots / height) / (widthDots / width) > 0.02;
-  const setMeasuredSize = (axis: 'width' | 'height', value: string) => {
-    if (axis === 'width') setWidthOverride(value);
-    else setHeightOverride(value);
+  const [fileName, setFileName] = useState('');
+  const [reading, setReading] = useState(false);
+  const [readError, setReadError] = useState('');
+  const readId = useRef(0);
+  const titleId = useId();
+  const dpiId = useId();
+  const fileId = useId();
+  const [dragging, setDragging] = useState(false);
+  const format = detectImportFormat(text);
+
+  const readFile = async (file: File) => {
+    const id = ++readId.current;
+    setText('');
+    setFileName(file.name);
+    setReadError('');
+    setReading(true);
+    try {
+      const content = await file.text();
+      if (id === readId.current) setText(content);
+    } catch {
+      if (id === readId.current) setReadError('文件读取失败，请重新选择。');
+    } finally {
+      if (id === readId.current) setReading(false);
+    }
   };
-  const coordinateScale = widthDots && width > 0 ? width * outputDpi / (25.4 * widthDots)
-    : heightDots && height > 0 ? height * outputDpi / (25.4 * heightDots) : 1;
-  const selected = FORMATS.find((item) => item.id === format) ?? FORMATS[0];
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(16,24,40,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
-      <div style={{ background: '#fff', borderRadius: 12, width: 620, maxWidth: '92vw', maxHeight: '84vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #e4e7ec', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontWeight: 700 }}>导入打印机指令</span>
-          <label style={{ ...fieldLabelStyle, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
-            格式
-            <select value={format} onChange={(e) => setFormat(e.target.value as ImportFormat)}
-              style={{ padding: '6px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13 }}>
-              {FORMATS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </label>
-        </div>
-        <div style={{ padding: '12px 16px 0', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
-          <label style={fieldLabelStyle}>打印头 DPI
-            <input type="number" min={1} step={1} value={outputDpi} onChange={(e) => setOutputDpi(Number(e.target.value))}
-              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
-          </label>
-          {format === 'tsc' && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
-            TSPL 指令不包含 DPI；按所选打印头 DPI 预览，元素点坐标保持原值。
-          </div>}
-          {format === 'zpl' && <>
-            <label style={fieldLabelStyle}>标签宽度 (mm)
-              <input type="number" min={0.01} step="any" value={widthOverride ?? Number(width.toFixed(2))}
-                onChange={(e) => setMeasuredSize('width', e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
-            </label>
-            <label style={fieldLabelStyle}>标签长度 (mm)
-              <input type="number" min={0.01} step="any" value={heightOverride ?? Number(height.toFixed(2))}
-                onChange={(e) => setMeasuredSize('height', e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
-            </label>
-            <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
-              ZPL 纸张：{widthDots || '未指定 ^PW'} × {heightDots || '未指定 ^LL'} 点；目标打印头 {outputDpi} DPI：
-              {validSize ? ` ${mm2d(width, outputDpi)} × ${mm2d(height, outputDpi)} 点` : '请输入有效的 DPI 和宽高'}。
-              按确认的纸张尺寸换算全部元素；目标 DPI 会写入打印机设置。
+    <div className="import-overlay">
+      <div className="import-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <header className="import-header">
+          <div className="import-heading-icon"><FileCode2 size={22} strokeWidth={1.8} /></div>
+          <div className="import-heading-text">
+            <h2 id={titleId}>导入打印机指令</h2>
+            <p>将已有标签指令转换为可编辑的设计稿</p>
+          </div>
+          <button type="button" className="import-close" aria-label="关闭导入窗口" onClick={onClose}><X size={18} /></button>
+        </header>
+
+        <div className="import-body">
+          <div className="import-setting">
+            <div>
+              <label htmlFor={dpiId} className="import-label">打印头分辨率</label>
+              <p>用于换算标签尺寸和预览效果</p>
             </div>
-            {validSize && Math.abs(coordinateScale - 1) > 0.02 && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
-              ZPL 坐标按纸张尺寸等比缩放 ×{Number(coordinateScale.toFixed(3))}。
-            </div>}
-            {dimensionMismatch && <div role="alert" style={{ gridColumn: '1 / -1', color: '#b54708', fontSize: 12 }}>
-              指令的宽长比例与纸张尺寸不一致；按宽度等比缩放元素，请核对 ^PW / ^LL。
-            </div>}
-          </>}
-        </div>
-        <div style={{ padding: 16, overflow: 'auto', flex: 1 }}>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
-            aria-label={`${selected.label} 指令`}
-            style={{ width: '100%', height: 260, padding: 12, borderRadius: 8, border: '1px solid #d0d5dd', fontSize: 13, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', lineHeight: 1.6, boxSizing: 'border-box', resize: 'vertical' }} />
-          <div style={{ fontSize: 11, color: '#98a2b3', marginTop: 8 }}>
-            {format === 'tsc'
-              ? '支持导入：SIZE / GAP / SPEED / DENSITY / DIRECTION / PRINT / TEXT / BARCODE / QRCODE / BAR / BOX / ELLIPSE / CIRCLE / ARC / BLOCK / REVERSE / DIAGONAL / PUTBMP / PUTPCX / PDF417 / DMATRIX / AZTEC / MAXICODE。位置与尺寸均按「点(dot)」原样存储，与 TSPL 指令数值 1:1；仅 SIZE/GAP 使用 mm。内容中的变量占位符（如 %name%、##name##）会自动加入变量管理，预览值默认 0；已有变量的预览值不变。其余指令会提示跳过。'
-              : 'ZPL II 自研映射：保留 ^A/^A@ 字体名、N/R/I/B 旋转，并把字符宽高点值反推为 TSPL xMult/yMult；条码/二维码/方框等尽量还原。'}
+            <div className="import-dpi-input">
+              <input id={dpiId} type="number" min={1} step={1} value={outputDpi} onChange={(e) => setOutputDpi(Number(e.target.value))} />
+              <span>DPI</span>
+            </div>
+          </div>
+
+          <div className="import-section-title">
+            <span className="import-label">上传指令文件</span>
+            <span className="import-file-types">.zpl / .tspl / .tsc / .txt / .prn</span>
+          </div>
+          <label htmlFor={fileId} className={`import-dropzone${dragging ? ' is-dragging' : ''}`}
+            onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={(event) => { event.preventDefault(); if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              const file = event.dataTransfer.files[0];
+              if (file) void readFile(file);
+            }}>
+            <input id={fileId} className="import-file-input" type="file" accept=".zpl,.tspl,.tsc,.txt,.prn,text/plain" aria-label="选择 ZPL 或 TSPL 文件"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file) void readFile(file);
+              }} />
+            <span className="import-upload-icon"><FileUp size={21} strokeWidth={1.8} /></span>
+            <span className="import-upload-copy"><strong>{fileName || '点击选择文件，或拖拽到此处'}</strong><small>自动识别 ZPL II 与 TSPL 格式</small></span>
+            <span className="import-choose-file">选择文件</span>
+          </label>
+
+          <div className="import-divider"><span>或直接粘贴指令</span></div>
+          <label className="import-label" htmlFor={`${titleId}-text`}>指令内容</label>
+          <textarea id={`${titleId}-text`} value={text} onChange={(e) => {
+            readId.current += 1;
+            setReading(false);
+            setReadError('');
+            setFileName('');
+            setText(e.target.value);
+          }} spellCheck={false} aria-label="打印机指令" className="import-textarea"
+            placeholder={'在这里粘贴 ZPL 或 TSPL 指令…\n例如：SIZE 60 mm,40 mm'} />
+          <div className="import-meta">
+            <div role="status" className={`import-status${readError || (text.trim() && !format) ? ' is-error' : ''}${format && !reading ? ' is-success' : ''}`}>
+              {format && !reading && !readError && <Check size={14} strokeWidth={2.2} />}
+              {readError || (reading ? `正在读取 ${fileName}…` : text.trim()
+                ? format ? `已识别 ${format === 'zpl' ? 'ZPL II' : 'TSPL'} 格式` : '无法识别指令格式，请检查内容'
+                : '选择文件或粘贴指令后自动识别格式')}
+            </div>
+            <details className="import-help">
+              <summary>导入说明 <ChevronDown size={14} /></summary>
+              <p>{format === 'zpl'
+                ? '标签宽长从 ZPL 指令的 ^PW / ^LL 读取，按所选打印头 DPI 换算；元素点坐标保持原值。ZPL II 自研映射：保留 ^A/^A@ 字体名、N/R/I/B 旋转，并把字符宽高点值反推为 TSPL xMult/yMult；条码/二维码/方框等尽量还原。'
+                : format === 'tsc'
+                  ? 'TSPL 指令不包含 DPI；按所选打印头 DPI 预览，元素点坐标保持原值。支持导入：SIZE / GAP / SPEED / DENSITY / DIRECTION / PRINT / TEXT / BARCODE / QRCODE / BAR / BOX / ELLIPSE / CIRCLE / ARC / BLOCK / REVERSE / DIAGONAL / PUTBMP / PUTPCX / PDF417 / DMATRIX / AZTEC / MAXICODE。位置与尺寸均按「点(dot)」原样存储，与 TSPL 指令数值 1:1；仅 SIZE/GAP 使用 mm。内容中的变量占位符（如 %name%、##name##）会自动加入变量管理，预览值默认 0；已有变量的预览值不变。其余指令会提示跳过。'
+                  : '按所选打印头 DPI 预览；元素点坐标保持原值。支持粘贴 ZPL II 或 TSPL 指令。'}</p>
+            </details>
           </div>
         </div>
-        <div style={{ padding: '12px 18px', borderTop: '1px solid #e4e7ec', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button style={btnStyle} onClick={onClose}>取消</button>
-          <button style={btnPrimaryStyle} disabled={!Number.isInteger(outputDpi) || outputDpi <= 0 || (format === 'zpl' && !validSize)}
-            onClick={() => onImport(text, format, outputDpi, format === 'zpl' ? { width, height } : undefined)}>导入</button>
-        </div>
+
+        <footer className="import-footer">
+          <span>导入后可继续编辑标签内容</span>
+          <div className="import-actions">
+            <button type="button" className="import-cancel" onClick={onClose}>取消</button>
+            <button type="button" className="import-submit" disabled={reading || !format || !Number.isInteger(outputDpi) || outputDpi <= 0}
+              onClick={() => { if (format) onImport(text, format, outputDpi); }}>导入标签</button>
+          </div>
+        </footer>
       </div>
     </div>
   );
