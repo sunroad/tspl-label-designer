@@ -49,10 +49,20 @@ function cleanQrPayload(content: string): string {
     ?? content;
 }
 
-// ^FH decodes hexadecimal UTF-8 bytes. Escape every byte so data cannot inject ZPL
-// commands, and underscores cannot accidentally become hexadecimal escape prefixes.
+/** ^CI28 下明文 UTF-8；仅 ^ ~ _ 经 ^FH_ 转义，避免注入指令或误触发 hex。 */
 function field(value: string): string {
-  return `^FH^FD${Array.from(new TextEncoder().encode(value), (byte) => `_${byte.toString(16).padStart(2, '0').toUpperCase()}`).join('')}^FS`;
+  if (!/[\^~_]/.test(value)) return `^FD${value}^FS`;
+  let escaped = '';
+  for (const ch of value) {
+    if (ch === '^' || ch === '~' || ch === '_') {
+      for (const byte of new TextEncoder().encode(ch)) {
+        escaped += `_${byte.toString(16).padStart(2, '0').toUpperCase()}`;
+      }
+    } else {
+      escaped += ch;
+    }
+  }
+  return `^FH_^FD${escaped}^FS`;
 }
 
 function decodeField(data: string, hexIndicator: string | null): string {
@@ -77,8 +87,20 @@ function decodeField(data: string, hexIndicator: string | null): string {
 const barcodeCommands: Record<string, string> = { '128': 'BC', '39': 'B3' };
 const barcodeFromZpl: Record<string, string> = { '^BC': '128', '^B3': '39' };
 
-function fontCommand(font: string, rotation: number, height: number, width: number): string {
-  const orient = orientation(rotation);
+function isCustomFont(font: string): boolean {
+  return !(font in DOT_FONTS) && !/^[0-9]$/.test(font);
+}
+
+function fontCommand(
+  font: string,
+  rotation: number,
+  height: number,
+  width: number,
+  omitOrient = false,
+  slot?: string,
+): string {
+  const orient = omitOrient ? '' : orientation(rotation);
+  if (slot) return `^A${slot}${orient},${height},${width}`;
   if (/^[0-9]$/.test(font)) return `^A${font}${orient},${height},${width}`;
   return `^A@${orient},${height},${width},${font}`;
 }
@@ -160,8 +182,14 @@ function estimateZplTextBox(content: string, charW: number, charH: number): { w:
 }
 
 function estimateZplQrBox(cell: number, content = '0', ecc = 'M'): { w: number; h: number } {
-  const s = qrDotSize(content, cell, ecc);
+  const dynamic = /%[A-Za-z_][A-Za-z0-9_]*%/.test(content);
+  const s = qrDotSize(content, cell, ecc, dynamic ? 2 : 1);
   return { w: s, h: s };
+}
+
+/** 与 importZPL 对偶：^FWR/90° 时 ^FO.x 为右缘（TSPL x + 边长），否则为左上角。 */
+function qrFo(elX: number, elY: number, size: number, rotation: number): { x: number; y: number } {
+  return { x: rotation === 90 ? elX + size : elX, y: elY };
 }
 
 function estimateZplBarcodeBox(content: string, height: number, narrow: number, humanReadable: boolean, dpi: number): { w: number; h: number } {
@@ -215,15 +243,30 @@ export function tokenizeZpl(src: string): { commands: ZplCommand[]; widthDots: n
 /** Convert the editable label to ZPL II. Warnings identify fields without a faithful mapping. */
 export function generateZPL(label: LabelSettings, elements: LabelElement[]): ZplResult {
   const warnings: string[] = [];
-  const lines = [
-    '^XA', '^CI28',
+  const oriented = elements.filter((el) => el.type === 'text' || el.type === 'barcode' || el.type === 'qrcode');
+  const rotations = oriented.map((el) => el.rotation ?? 0);
+  const pageRotation = oriented.length > 0 && rotations.every((r) => r === rotations[0]) ? rotations[0] : null;
+  const omitOrient = pageRotation !== null;
+
+  const fontSlots = new Map<string, string>();
+  for (const el of elements) {
+    if (el.type !== 'text' || !isCustomFont(el.font) || fontSlots.has(el.font)) continue;
+    if (fontSlots.size >= 9) continue;
+    fontSlots.set(el.font, String(fontSlots.size + 1));
+  }
+
+  const lines = ['^XA'];
+  if (pageRotation !== null) lines.push(`^FW${orientation(pageRotation)}`);
+  for (const [name, slot] of fontSlots) lines.push(`^CW${slot},E:${name}`);
+  lines.push(
+    '^CI28',
     `^PW${mm2d(label.width, label.dpi)}`,
     `^LL${mm2d(label.height, label.dpi)}`,
     `^LS${dot(label.printOffsetX)}`,
     `^LT${dot(label.printOffsetY)}`,
     `^PR${label.speed}`,
     `^MD${label.density - 10}`,
-  ];
+  );
   if (label.gap > 0) warnings.push('标签间隙需在 ZPL 打印机的介质校准中设置。');
   if (label.direction !== 0) warnings.push('打印方向需要在 ZPL 打印机中核对。');
 
@@ -233,6 +276,7 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
       const fo = pivotToFo(el.x, el.y, w, h, rotation);
       return `^FO${dot(fo.x)},${dot(fo.y)}`;
     };
+    const orientPart = omitOrient ? '' : orientation(el.rotation ?? 0);
     switch (el.type) {
       case 'text': {
         const font = DOT_FONTS[el.font];
@@ -240,9 +284,11 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
         const width = dot((font?.[0] ?? label.dpi * 3 / 25.4) * el.xMult);
         if (!font) warnings.push(`${at}：字体 ${el.font} 在 ZPL 中需打印机安装同名字体。`);
         if (/[^\x00-\x7f]/.test(el.content)) warnings.push(`${at}：非 ASCII 字符需打印机安装支持该字符的字体。`);
+        const slot = fontSlots.get(el.font);
+        if (!slot && isCustomFont(el.font)) warnings.push(`${at}：自定义字体超过 9 个，${el.font} 回退为 ^A@。`);
         const box = estimateZplTextBox(el.content, width, height);
         const origin = foAt(box.w, box.h, el.rotation ?? 0);
-        lines.push(`${origin}${fontCommand(el.font, el.rotation ?? 0, height, width)}${field(el.content)}`);
+        lines.push(`${fontCommand(el.font, el.rotation ?? 0, height, width, omitOrient, slot)}${origin}${field(el.content)}`);
         break;
       }
       case 'barcode': {
@@ -255,27 +301,26 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
         const origin = foAt(box.w, box.h, el.rotation ?? 0);
         lines.push(`^BY${dot(el.narrow)},${Math.max(2, Math.min(3, el.wide / el.narrow))},${dot(el.height)}`);
         lines.push(command === 'BC'
-          ? `${origin}^BC${orientation(el.rotation)},${dot(el.height)},${el.humanReadable ? 'Y' : 'N'},N${field(el.content)}`
-          : `${origin}^B3${orientation(el.rotation)},N,${dot(el.height)},${el.humanReadable ? 'Y' : 'N'},N${field(el.content)}`);
+          ? `${origin}^BC${orientPart},${dot(el.height)},${el.humanReadable ? 'Y' : 'N'},N${field(el.content)}`
+          : `${origin}^B3${orientPart},N,${dot(el.height)},${el.humanReadable ? 'Y' : 'N'},N${field(el.content)}`);
         break;
       }
       case 'qrcode': {
         const box = estimateZplQrBox(el.cellWidth, el.content, el.ecc);
-        const origin = foAt(box.w, box.h, el.rotation ?? 0);
-        lines.push(`${origin}^BQN,2,${dot(el.cellWidth)}${field(`LA,${el.content}`)}`);
-        if (el.rotation) warnings.push(`${at}：ZPL 二维码不支持此旋转角度。`);
+        const fo = qrFo(el.x, el.y, box.w, el.rotation ?? 0);
+        lines.push(`^FO${dot(fo.x)},${dot(fo.y)}^BQ${orientPart},2,${dot(el.cellWidth)}${field(`MM,A${el.content}`)}`);
         if (el.ecc !== 'M') warnings.push(`${at}：ZPL 自动二维码纠错级别由打印机决定，无法固定为 ${el.ecc}。`);
         break;
       }
       case 'line':
       case 'block': {
         const origin = `^FO${dot(el.x)},${dot(el.y)}`;
-        lines.push(`${origin}^GB${dot(el.width)},${dot(el.height)},${dot(el.height)}^FS`);
+        lines.push(`${origin}^GB${dot(el.width)},${dot(el.height)},${dot(el.height)},B,0^FS`);
         break;
       }
       case 'box': {
         const origin = `^FO${dot(el.x)},${dot(el.y)}`;
-        lines.push(`${origin}^GB${dot(el.width)},${dot(el.height)},${dot(el.thickness)}^FS`);
+        lines.push(`${origin}^GB${dot(el.width)},${dot(el.height)},${dot(el.thickness)},B,0^FS`);
         break;
       }
       case 'ellipse': {
@@ -290,7 +335,7 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
       }
       case 'reverse': {
         const origin = `^FO${dot(el.x)},${dot(el.y)}`;
-        lines.push(`${origin}^GB${dot(el.width)},${dot(el.height)},${dot(el.height)}^FR^FS`);
+        lines.push(`${origin}^GB${dot(el.width)},${dot(el.height)},${dot(el.height)},B,0^FR^FS`);
         break;
       }
       case 'diagonal': {

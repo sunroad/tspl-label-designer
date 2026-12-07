@@ -7,11 +7,12 @@ import { generateTSPL, getBox } from './tspl';
 
 it('将演示标签转换为有纸张尺寸、文字、条码、二维码和打印份数的 ZPL II', () => {
   const { code, warnings } = generateZPL(DEFAULT_LABEL, DEFAULT_ELEMENTS);
-  expect(code).toMatch(/^\^XA\n\^CI28\n\^PW480\n\^LL320\n/);
-  expect(code).toContain('^FO32,32^A@N,24,12,TSS24.BF2^FH^FD');
-  expect(code).toContain('^BCN,72,Y,N^FH^FD');
-  expect(code).toContain('^BQN,2,4^FH^FD_4C_41_2C');
-  expect(code).toContain('^GB160,3,3^FS');
+  expect(code).toMatch(/^\^XA\n\^FWN\n\^CI28\n\^PW480\n\^LL320\n/);
+  expect(code).toContain('^A@,24,12,TSS24.BF2^FO32,32^FD产品名称^FS');
+  expect(code).not.toContain('_E4_BA_A7');
+  expect(code).toContain('^BC,72,Y,N^FD6901234567890^FS');
+  expect(code).toContain('^BQ,2,4^FDMM,Ahttps://example.com^FS');
+  expect(code).toContain('^GB160,3,3,B,0^FS');
   expect(code).toMatch(/\^PQ1\n\^XZ$/);
   expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining('非 ASCII'), expect.stringContaining('介质校准')]));
 });
@@ -20,7 +21,8 @@ it('偏移、DPI、旋转、份数和指令字符均按 ZPL 字段语义输出',
   const text: LabelElement = { id: 't', type: 'text', x: 1.6, y: 3.4, font: '3', xMult: 2, yMult: 1, rotation: 90, content: 'A^~_中文' };
   const { code } = generateZPL({ ...DEFAULT_LABEL, width: 25.4, height: 50.8, dpi: 300, printOffsetX: 4, printOffsetY: -2, copies: 3, gap: 0 }, [text]);
   expect(code).toContain('^PW300\n^LL600\n^LS4\n^LT-2');
-  expect(code).toContain('^FO-22,3^A3R,24,48^FH^FD_41_5E_7E_5F_E4_B8_AD_E6_96_87^FS');
+  expect(code).toContain('^FWR');
+  expect(code).toContain('^A3,24,48^FO-22,3^FH_^FDA_5E_7E_5F中文^FS');
   expect(code).toContain('^PQ3\n^XZ');
 });
 
@@ -69,6 +71,7 @@ it('自研导出再导入时字体与旋转可 round-trip', () => {
     { id: 'b', type: 'text', x: 30, y: 40, font: '3', xMult: 1, yMult: 1, rotation: 180, content: 'Hi' },
   ];
   const { code } = generateZPL(DEFAULT_LABEL, source);
+  expect(code).not.toMatch(/\^FW[NRIB]/);
   expect(code).toContain('^A@R,72,24,TSS24.BF2');
   expect(code).toContain('^A3I,24,24');
   const { text } = importZPL(code, 203);
@@ -76,6 +79,46 @@ it('自研导出再导入时字体与旋转可 round-trip', () => {
   expect(elements).toEqual(expect.arrayContaining([
     expect.objectContaining({ font: 'TSS24.BF2', rotation: 90, xMult: 2, yMult: 3, content: 'AB', x: 10, y: 20 }),
     expect.objectContaining({ font: '3', rotation: 180, xMult: 1, yMult: 1, content: 'Hi', x: 30, y: 40 }),
+  ]));
+});
+
+it('自定义 TTF 经 ^CW 映射为 ^An，同向时配合 ^FW', () => {
+  const elements: LabelElement[] = [
+    {
+      id: 't', type: 'text', x: 100, y: 64, font: 'SCN.TTF',
+      xMult: 2.5, yMult: 2.5, rotation: 90, content: '产品编码: %POPartNumber%',
+    },
+  ];
+  const { code } = generateZPL(DEFAULT_LABEL, elements);
+  expect(code).toMatch(/^\^XA\n\^FWR\n\^CW1,E:SCN\.TTF\n\^CI28\n/);
+  expect(code).toMatch(/\^A1,\d+,\d+\^FO/);
+  expect(code).toContain('^FD产品编码: %POPartNumber%^FS');
+  expect(code).not.toContain('^A@');
+});
+
+it('旋转不一致时不写页级 ^FW，字段自带方向', () => {
+  const elements: LabelElement[] = [
+    { id: 'a', type: 'text', x: 10, y: 20, font: '3', xMult: 1, yMult: 1, rotation: 0, content: 'A' },
+    { id: 'b', type: 'text', x: 30, y: 40, font: '3', xMult: 1, yMult: 1, rotation: 90, content: 'B' },
+  ];
+  const { code } = generateZPL(DEFAULT_LABEL, elements);
+  expect(code).not.toMatch(/\^FW[NRIB]/);
+  expect(code).toContain('^A3N,');
+  expect(code).toContain('^A3R,');
+});
+
+it('90° 二维码导出 FO 为右缘，再导入坐标不丢', () => {
+  const qr: LabelElement = {
+    id: 'q', type: 'qrcode', x: 105, y: 110, cellWidth: 10, rotation: 90, ecc: 'M', content: '%PONumber%',
+  };
+  const { code } = generateZPL({ ...DEFAULT_LABEL, width: 158, height: 270, gap: 0 }, [qr]);
+  expect(code).toContain('^FWR');
+  expect(code).toContain('^FO355,110^BQ,2,10^FDMM,A%PONumber%^FS');
+  const { text } = importZPL(code, 203);
+  expect(text).toContain('QRCODE 105,110,M,10,A,90,M2,S7,"%PONumber%"');
+  const { elements } = parseTSPL(text, 203);
+  expect(elements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'qrcode', x: 105, y: 110, cellWidth: 10, rotation: 90, content: '%PONumber%' }),
   ]));
 });
 
