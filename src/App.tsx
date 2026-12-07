@@ -326,9 +326,9 @@ export default function App() {
     if (r.errors.length) console.warn('TSPL 应用提示：', r.errors);
   };
 
-  const doImport = (text: string, format: ImportFormat = 'tsc') => {
+  const doImport = (text: string, format: ImportFormat = 'tsc', sourceDpi: number = label.dpi) => {
     if (format === 'zpl') {
-      const converted = importZPL(text, label.dpi);
+      const converted = importZPL(text, label.dpi, sourceDpi);
       // eslint-disable-next-line no-console
       if (converted.warnings.length) console.warn('ZPL 导入提示：', converted.warnings);
       applyTSP(converted.text);
@@ -577,6 +577,7 @@ export default function App() {
       {showImport && (
         <ImportModal
           initialText={tsp}
+          targetDpi={label.dpi}
           onImport={doImport}
           onClose={() => setShowImport(false)}
         />

@@ -183,10 +183,11 @@ export default function ElementRenderer({
     inner = <EncodedSymbol el={el} width={wp} height={hp} />;
   }
 
+  const qrRight = el.type === 'qrcode' && el.rotation === 90 ? h : 0;
   return (
     <g
       key={el.id}
-      transform={`translate(${d2mm(el.x) * zoom},${d2mm(el.y) * zoom}) rotate(${el.rotation ?? 0})`}
+      transform={`translate(${d2mm(el.x + qrRight) * zoom},${d2mm(el.y) * zoom}) rotate(${el.rotation ?? 0})`}
       onPointerDown={(e) => onPointerDown(e, el)}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

@@ -5,7 +5,8 @@ export type ImportFormat = 'tsc' | 'zpl';
 
 interface Props {
   initialText: string;
-  onImport: (text: string, format: ImportFormat) => void;
+  targetDpi: number;
+  onImport: (text: string, format: ImportFormat, sourceDpi: number) => void;
   onClose: () => void;
 }
 
@@ -14,9 +15,10 @@ const FORMATS: { id: ImportFormat; label: string }[] = [
   { id: 'zpl', label: 'ZPL II' },
 ];
 
-export default function ImportModal({ initialText, onImport, onClose }: Props) {
+export default function ImportModal({ initialText, targetDpi, onImport, onClose }: Props) {
   const [text, setText] = useState(initialText);
   const [format, setFormat] = useState<ImportFormat>('tsc');
+  const [sourceDpi, setSourceDpi] = useState(targetDpi);
   const selected = FORMATS.find((item) => item.id === format) ?? FORMATS[0];
 
   return (
@@ -32,6 +34,12 @@ export default function ImportModal({ initialText, onImport, onClose }: Props) {
             </select>
           </label>
         </div>
+        {format === 'zpl' && <label style={{ ...fieldLabelStyle, padding: '12px 16px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
+          源 ZPL DPI
+          <input type="number" min={1} value={sourceDpi} onChange={(e) => setSourceDpi(Number(e.target.value))}
+            style={{ width: 84, padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
+          <span>目标 {targetDpi} DPI</span>
+        </label>}
         <div style={{ padding: 16, overflow: 'auto', flex: 1 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
             aria-label={`${selected.label} 指令`}
@@ -44,7 +52,7 @@ export default function ImportModal({ initialText, onImport, onClose }: Props) {
         </div>
         <div style={{ padding: '12px 18px', borderTop: '1px solid #e4e7ec', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button style={btnStyle} onClick={onClose}>取消</button>
-          <button style={btnPrimaryStyle} onClick={() => onImport(text, format)}>导入</button>
+          <button style={btnPrimaryStyle} onClick={() => onImport(text, format, sourceDpi > 0 ? sourceDpi : targetDpi)}>导入</button>
         </div>
       </div>
     </div>

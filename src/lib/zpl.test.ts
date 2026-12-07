@@ -3,7 +3,7 @@ import type { LabelElement } from '../types';
 import { DEFAULT_LABEL, DEFAULT_ELEMENTS } from '../defaults';
 import { generateZPL, importZPL } from './zpl';
 import { parseTSPL } from './parse';
-import { getBox } from './tspl';
+import { generateTSPL, getBox } from './tspl';
 
 it('将演示标签转换为有纸张尺寸、文字、条码、二维码和打印份数的 ZPL II', () => {
   const { code, warnings } = generateZPL(DEFAULT_LABEL, DEFAULT_ELEMENTS);
@@ -79,7 +79,7 @@ it('自研导出再导入时字体与旋转可 round-trip', () => {
   ]));
 });
 
-it('^FWR + ^CW + ^A1,h,w 保留旋转/字体/坐标；二维码坐标保持 FO', () => {
+it('^FWR + ^CW + ^A1,h,w 保留旋转/字体/坐标；二维码向左补偿实际边长', () => {
   const code = [
     '^XA', '^FWR', '^CW1,A:SCN.TTF', '^CI28',
     '^PW1260', '^LL2160',
@@ -92,16 +92,16 @@ it('^FWR + ^CW + ^A1,h,w 保留旋转/字体/坐标；二维码坐标保持 FO',
   const { text } = importZPL(code, 203);
   expect(text).toContain('TEXT 1198,64,"SCN.TTF",90,2.502,2.502,"产品名称"');
   expect(text).toContain('TEXT 1070,320,"SCN.TTF",90,2.294,2.294,"%POModel%"');
-  expect(text).toContain('QRCODE 310,64,M,10,A,0,"%UnitSN%"');
+  expect(text).toContain('QRCODE 60,64,M,10,A,90,M2,S7,"%UnitSN%"');
   const { elements } = parseTSPL(text, 203);
   expect(elements).toEqual(expect.arrayContaining([
     expect.objectContaining({ type: 'text', x: 1198, y: 64, font: 'SCN.TTF', rotation: 90, xMult: 2.502, yMult: 2.502, content: '产品名称' }),
     expect.objectContaining({ type: 'text', x: 1070, y: 320, font: 'SCN.TTF', rotation: 90, xMult: 2.294, yMult: 2.294, content: '%POModel%' }),
-    expect.objectContaining({ type: 'qrcode', x: 310, y: 64, cellWidth: 10, rotation: 0, ecc: 'M', content: '%UnitSN%' }),
+    expect.objectContaining({ type: 'qrcode', x: 60, y: 64, cellWidth: 10, rotation: 90, ecc: 'M', content: '%UnitSN%' }),
   ]));
 });
 
-it('二维码预览边长按模块数×放大，坐标仍为 FO', () => {
+it('二维码按模块数×放大补偿旋转，预览包围盒仍与目标 TSPL 一致', () => {
   const { text } = importZPL([
     '^XA', '^FWR', '^PW1260', '^LL2160',
     '^FO310,64^BQ,2,10,4^FDMM,A%UnitSN%^FS',
@@ -111,10 +111,10 @@ it('二维码预览边长按模块数×放大，坐标仍为 FO', () => {
   const { elements } = parseTSPL(text, 203);
   const qr = elements.find((el) => el.type === 'qrcode')!;
   const cert = elements.find((el) => el.type === 'text' && el.content.includes('检验合格'))!;
-  expect(qr).toEqual(expect.objectContaining({ x: 310, y: 64, cellWidth: 10, rotation: 0, content: '%UnitSN%' }));
+  expect(qr).toEqual(expect.objectContaining({ x: 60, y: 64, cellWidth: 10, rotation: 90, content: '%UnitSN%' }));
   const box = getBox(qr, 203);
-  expect(box).toEqual({ w: 210, h: 210 });
-  // 旧估算 261 点会盖住 y=320 的检验文字；真实 Version1×10=210 点止于 274。
+  expect(box).toEqual({ w: 250, h: 250 });
+  expect(qr.x + box.w).toBe(310);
   expect(qr.y + box.h).toBeLessThan(cert.y);
 });
 
@@ -144,4 +144,54 @@ it('^FH 转义符按字段生效，且支持自定义转义符', () => {
   const { text } = importZPL(code);
   const contents = parseTSPL(text).elements.filter((el) => el.type === 'text').map((el) => el.content);
   expect(contents).toEqual(['中文：', '_41 中文']);
+});
+
+it('^FWR 示例按 Version 2×10 生成坐标 105,110；^FWN 不补偿', () => {
+  const code = [
+    '^XA', '^CI28', '^PW1260', '^LL2160', '^FWR',
+    '^FO355,110^BQ,2,10,5^FDMM,A%PONumber%^FS',
+    '^FWN', '^FO355,400^BQ,2,10,5^FDMM,A%PONumber%^FS',
+    '^XZ',
+  ].join('\n');
+  const { text, warnings } = importZPL(code);
+  expect(text).toContain('QRCODE 105,110,M,10,A,90,M2,S7,"%PONumber%"');
+  expect(text).toContain('QRCODE 355,400,M,10,A,0,M2,S7,"%PONumber%"');
+  expect(warnings.some((item) => item.includes('动态变量'))).toBe(true);
+  const qr = parseTSPL(text).elements.filter((el) => el.type === 'qrcode');
+  expect(qr.map((el) => ({ x: el.x, y: el.y, rotation: el.rotation }))).toEqual([
+    { x: 105, y: 110, rotation: 90 }, { x: 355, y: 400, rotation: 0 },
+  ]);
+  expect(getBox(qr[0])).toEqual({ w: 250, h: 250 });
+  expect(generateTSPL(DEFAULT_LABEL, qr)).toContain('QRCODE 105,110,M,10,A,90,M2,S7,"%PONumber%"');
+});
+
+it('二维码固定内容按纠错等级自动选 Version 1 / 2 后补偿', () => {
+  const code = [
+    '^XA', '^FWR',
+    '^FO355,110^BQ,2,10^FDMM,A1234567890^FS',
+    '^FO355,400^BQ,2,10^FDMM,Aabcdefghijklmnop^FS',
+    '^FO355,700^BQ,2,10^FDHH,Aabcdefghij^FS',
+    '^XZ',
+  ].join('\n');
+  const { text } = importZPL(code);
+  expect(text).toContain('QRCODE 145,110,M,10,A,90,M2,S7,"1234567890"');
+  expect(text).toContain('QRCODE 105,400,M,10,A,90,M2,S7,"abcdefghijklmnop"');
+  expect(text).toContain('QRCODE 105,700,H,10,A,90,M2,S7,"abcdefghij"');
+});
+
+it('跨 DPI 时先缩放源坐标与模块宽度，再按目标整数模块宽度补偿', () => {
+  const code = [
+    '^XA', '^PW1260', '^LL2160', '^LS30', '^LT48', '^FWR',
+    '^FO355,110^BQ,2,10,5^FDMM,A%PONumber%^FS',
+    '^FO30,48^GB600,4,4,B,0^FS',
+    '^XZ',
+  ].join('\n');
+  const { text } = importZPL(code, 203, 300);
+  expect(text).toContain('SIZE 106.7 mm,182.9 mm');
+  expect(text).toContain('REFERENCE 20,32');
+  expect(text).toContain('QRCODE 65,74,M,7,A,90,M2,S7,"%PONumber%"');
+  expect(text).toContain('BAR 20,32,406,3');
+  const qr = parseTSPL(text, 203).elements.find((el) => el.type === 'qrcode')!;
+  expect(getBox(qr, 203)).toEqual({ w: 175, h: 175 });
+  expect(qr.x + getBox(qr, 203).w).toBe(Math.round(355 * 203 / 300));
 });

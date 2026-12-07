@@ -41,6 +41,11 @@ export interface QrElement extends BaseElement {
   ecc: string;
   /** 模块宽度，单位 点(dot) */
   cellWidth: number;
+  /** TSPL 可选二维码型号和掩码；由导入指令保留。 */
+  model?: string;
+  mask?: string;
+  /** 动态字段导入时估计的最小 QR 版本，避免预览缩小二维码。 */
+  minVersion?: number;
   content: string;
 }
 

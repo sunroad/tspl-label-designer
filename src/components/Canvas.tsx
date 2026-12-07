@@ -3,8 +3,12 @@ import type { LabelElement, LabelSettings, PrinterOffset } from '../types';
 import { mm2d, d2mm, fmt } from '../lib/units';
 import { getBox } from '../lib/tspl';
 import { rotatedAabb, snapRect, unionRects, type Guide, type Rect } from '../lib/guides';
+
 import ElementRenderer from './ElementRenderer';
 import Ruler from './Ruler';
+
+const elementBounds = (el: LabelElement, x: number, y: number, w: number, h: number): Rect =>
+  rotatedAabb(x + (el.type === 'qrcode' && el.rotation === 90 ? h : 0), y, w, h, el.rotation ?? 0);
 
 /** 一次拖拽移动后，需要更新的元素绝对坐标 */
 interface MoveUpdate {
@@ -91,9 +95,9 @@ export default function Canvas({
     if (e.type === 'pointerup' && area.w + area.h > 3) {
       const hits = elements.filter((el) => {
         const box = getBox(el, label.dpi);
-        const bounds = rotatedAabb(offsetX + d2mm(el.x, label.dpi) * zoom,
+        const bounds = elementBounds(el, offsetX + d2mm(el.x, label.dpi) * zoom,
           offsetY + d2mm(el.y, label.dpi) * zoom, d2mm(box.w, label.dpi) * zoom,
-          d2mm(box.h, label.dpi) * zoom, el.rotation ?? 0);
+          d2mm(box.h, label.dpi) * zoom);
         return bounds.x <= area.x + area.w && bounds.x + bounds.w >= area.x &&
           bounds.y <= area.y + area.h && bounds.y + bounds.h >= area.y;
       }).map((el) => el.id);
@@ -149,7 +153,7 @@ export default function Canvas({
       const el = elements.find((x) => x.id === id);
       if (!o || !el) continue;
       const b = getBox(el, label.dpi);
-      movingRects.push(rotatedAabb(o.x + dx, o.y + dy, b.w, b.h, el.rotation ?? 0));
+      movingRects.push(elementBounds(el, o.x + dx, o.y + dy, b.w, b.h));
     }
     const group = unionRects(movingRects);
     if (group) {
@@ -159,7 +163,7 @@ export default function Canvas({
           .filter((el) => !dragSet.has(el.id))
           .map((el) => {
             const b = getBox(el, label.dpi);
-            return rotatedAabb(el.x, el.y, b.w, b.h, el.rotation ?? 0);
+            return elementBounds(el, el.x, el.y, b.w, b.h);
           }),
       ];
       const snap = snapRect(group, targets, snapThresholdDots(zoom, label.dpi));

@@ -1,6 +1,8 @@
 import bwipjs from 'bwip-js/browser';
 import type { Barcode2dElement, BarcodeElement, QrElement } from '../types';
 
+import { qrModuleCount } from '../lib/tspl';
+
 type SymbolElement = BarcodeElement | QrElement | Barcode2dElement;
 
 const linearTypes: Record<string, string> = {
@@ -24,7 +26,7 @@ export function symbolSvg(el: SymbolElement): string | null {
     return bwipjs.toSVG({
       bcid, text: el.content, scale: 1,
       padding: 0, paddingwidth: 0, paddingheight: 0,
-      ...(el.type === 'qrcode' ? { eclevel: el.ecc } : {}),
+      ...(el.type === 'qrcode' ? { eclevel: el.ecc, ...(el.minVersion ? { version: String(Math.max(el.minVersion, (qrModuleCount(el.content, el.ecc) - 21) / 4 + 1)) } : {}) } : {}),
     });
   } catch {
     return null;

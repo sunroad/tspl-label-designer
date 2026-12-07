@@ -1,5 +1,6 @@
 import type { LabelElement, LabelSettings } from '../types';
 import { newId } from './id';
+import { qrModuleCount } from './tspl';
 
 const num = (v: string): number => {
   const n = parseFloat(v);
@@ -87,14 +88,20 @@ export function parseTSPL(src: string, dpi: number = 203): ParseResult {
           content: args[8] ?? '',
         });
         break;
-      case 'QRCODE':
+      case 'QRCODE': {
+        const hasOptions = /^M[12]$/i.test(args[6] ?? '') && /^S[0-7]$/i.test(args[7] ?? '');
+        const content = args[hasOptions ? 8 : 6] ?? '';
+        const ecc = (args[2] ?? 'M').toUpperCase();
+        const dynamic = hasOptions && /%[A-Za-z_][A-Za-z0-9_]*%/.test(content);
         elements.push({
           id: newId(), type: 'qrcode',
           x: num(args[0]), y: num(args[1]),
-          ecc: (args[2] ?? 'M').toUpperCase(), cellWidth: num(args[3]),
-          rotation: num(args[5]), content: args[6] ?? '',
+          ecc, cellWidth: num(args[3]), rotation: num(args[5]), content,
+          ...(hasOptions ? { model: args[6], mask: args[7] } : {}),
+          ...(dynamic ? { minVersion: Math.max(2, (qrModuleCount(`MM,A${content}`, ecc) - 21) / 4 + 1) } : {}),
         });
         break;
+      }
       case 'BAR':
         elements.push({
           id: newId(), type: 'line',

@@ -31,8 +31,9 @@ export function qrModuleCount(content: string, ecc: string = 'M'): number {
 }
 
 /** 二维码画布边长（点）= 模块数 × 模块宽度。 */
-export function qrDotSize(content: string, cellWidth: number, ecc: string = 'M'): number {
-  return qrModuleCount(content, ecc) * Math.max(1, cellWidth);
+export function qrDotSize(content: string, cellWidth: number, ecc: string = 'M', minVersion = 1): number {
+  const modules = Math.max(qrModuleCount(content, ecc), 21 + (minVersion - 1) * 4);
+  return modules * Math.max(1, cellWidth);
 }
 
 /** 估算元素包围盒，单位「点(dot)」，与 TSPL 指令数值 1:1；dpi 仅用于非点阵字体的 mm→点估算 */
@@ -62,7 +63,7 @@ export function getBox(el: LabelElement, dpi: number = 203): { w: number; h: num
         h: el.height + (el.humanReadable === 1 ? mm2d(3, dpi) : 0) };
     }
     case 'qrcode': {
-      const s = qrDotSize(el.content, el.cellWidth, el.ecc);
+      const s = qrDotSize(el.content, el.cellWidth, el.ecc, el.minVersion);
       return { w: s, h: s };
     }
     case 'line':
@@ -111,7 +112,7 @@ export function generateTSPL(label: LabelSettings, elements: LabelElement[]): st
         break;
       case 'qrcode':
         L.push(
-          `QRCODE ${dot(el.x)},${dot(el.y)},${el.ecc},${dot(el.cellWidth)},A,${el.rotation ?? 0},"${el.content}"`
+          `QRCODE ${dot(el.x)},${dot(el.y)},${el.ecc},${dot(el.cellWidth)},A,${el.rotation ?? 0},${el.model && el.mask ? `${el.model},${el.mask},` : ''}"${el.content}"`
         );
         break;
       case 'line':

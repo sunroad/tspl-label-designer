@@ -309,12 +309,13 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
   return { code: lines.join('\n'), warnings };
 }
 
-/** 将 ZPL II 转为可被本设计器解析的 TSPL；保留字体、旋转与由字号反推的倍增。 */
-export function importZPL(code: string, dpi: number = 203): ZplImportResult {
+/** 将 ZPL II 转为可被本设计器解析的 TSPL；sourceDpi 未指定时按目标 DPI 解读 ZPL 点值。 */
+export function importZPL(code: string, dpi: number = 203, sourceDpi: number = dpi): ZplImportResult {
   const warnings: string[] = [];
+  const scale = dpi / sourceDpi;
   const parsed = tokenizeZpl(code);
-  const widthDots = parsed.widthDots || mm2d(60, dpi);
-  const heightDots = parsed.heightDots || mm2d(40, dpi);
+  const widthDots = (parsed.widthDots || mm2d(60, sourceDpi)) * scale;
+  const heightDots = (parsed.heightDots || mm2d(40, sourceDpi)) * scale;
 
   let x = 0, y = 0;
   let font = '0';
@@ -332,7 +333,7 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
   let offsetY = 0;
   let fieldOrientation = 0;
   const fontMap = new Map<string, string>();
-  let pending: null | { kind: 'text' | 'barcode' | 'qrcode'; code?: string } = null;
+  let pending: null | { kind: 'text' | 'barcode' | 'qrcode'; code?: string; qrRotation?: number } = null;
 
   const lines: string[] = [
     `SIZE ${fmt(d2mm(widthDots, dpi))} mm,${fmt(d2mm(heightDots, dpi))} mm`,
@@ -361,8 +362,8 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
     if (codeName === '^PR') { speed = Number(p[0]) || speed; continue; }
     if (codeName === '^MD') { density = (Number(p[0]) || 0) + 10; continue; }
     if (codeName === '^PQ') { copies = Number(p[0]) || copies; continue; }
-    if (codeName === '^LS') { offsetX = Number(p[0]) || 0; continue; }
-    if (codeName === '^LT') { offsetY = Number(p[0]) || 0; continue; }
+    if (codeName === '^LS') { offsetX = (Number(p[0]) || 0) * scale; continue; }
+    if (codeName === '^LT') { offsetY = (Number(p[0]) || 0) * scale; continue; }
     if (codeName === '^LH' || codeName === '^MN') continue;
     if (codeName === '^CI' || codeName === '^FS' || codeName === '^FX' || codeName === '^FR') {
       if (codeName !== '^FR') hexIndicator = null;
@@ -382,15 +383,15 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
     }
 
     if (codeName === '^FO' || codeName === '^FT') {
-      x = Number(p[0]) || 0;
-      y = Number(p[1]) || 0;
+      x = (Number(p[0]) || 0) * scale;
+      y = (Number(p[1]) || 0) * scale;
       continue;
     }
 
     if (codeName === '^BY') {
-      narrow = Number(p[0]) || narrow;
+      narrow = Number(p[0]) ? Math.max(1, Math.round(Number(p[0]) * scale)) : narrow;
       ratio = Number(p[1]) || ratio;
-      byHeight = Number(p[2]) || byHeight;
+      byHeight = Number(p[2]) ? Number(p[2]) * scale : byHeight;
       continue;
     }
 
@@ -399,8 +400,8 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
     if (codeName === '^A@') {
       const sized = parseOrientSize(p, fieldOrientation);
       rotation = sized.rotation;
-      charH = sized.height || charH;
-      charW = sized.width || charW;
+      charH = sized.height ? sized.height * scale : charH;
+      charW = sized.width ? sized.width * scale : charW;
       font = sized.rest[0] || font;
       pending = { kind: 'text' };
       continue;
@@ -410,8 +411,8 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
       const slot = codeName.length > 2 ? codeName.slice(2) : '0';
       const sized = parseOrientSize(p, fieldOrientation);
       rotation = sized.rotation;
-      charH = sized.height || charH;
-      charW = sized.width || charW;
+      charH = sized.height ? sized.height * scale : charH;
+      charW = sized.width ? sized.width * scale : charW;
       font = fontMap.get(slot) || slot || '0';
       pending = { kind: 'text' };
       continue;
@@ -421,32 +422,32 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
     if (codeName in barcodeFromZpl) {
       if (isOrient(p[0])) {
         rotation = rotationOf(p[0]);
-        byHeight = Number(p[1]) || byHeight;
+        byHeight = Number(p[1]) ? Number(p[1]) * scale : byHeight;
         pending = { kind: 'barcode', code: `${barcodeFromZpl[codeName]}:${p[2] ?? 'Y'}` };
       } else {
         const nums = p[0] === '' ? p.slice(1) : p;
         rotation = fieldOrientation;
-        byHeight = Number(nums[0]) || byHeight;
+        byHeight = Number(nums[0]) ? Number(nums[0]) * scale : byHeight;
         pending = { kind: 'barcode', code: `${barcodeFromZpl[codeName]}:${nums[1] ?? 'Y'}` };
       }
       continue;
     }
 
     if (codeName === '^BQ') {
-      // ^BQa,b,c,d → a 方向(仅定位用) / b 型号 / c 模块放大 / d 纠错；FO 即符号左上，不做文字那种支点换算。
+      // ^BQ 的方向缺省时继承 ^FW；旋转后的二维码需要按最终模块数补偿锚点。
       const nums = isOrient(p[0]) ? p.slice(1) : (p[0] === '' ? p.slice(1) : p);
-      const cell = Math.max(1, Math.min(10, Number(nums[1]) || 4));
+      const cell = Math.max(1, Math.min(10, Math.round((Number(nums[1]) || 4) * scale)));
       const ecc = /^[HQML]$/i.test(nums[2] ?? '') ? (nums[2] ?? 'M').toUpperCase() : 'M';
-      rotation = 0;
-      pending = { kind: 'qrcode', code: `${cell}:${ecc}` };
+      const qrRotation = isOrient(p[0]) ? rotationOf(p[0]) : fieldOrientation;
+      pending = { kind: 'qrcode', code: `${cell}:${ecc}`, qrRotation };
       continue;
     }
 
     if (codeName === '^GB') {
       ensureHeader();
-      const w = Number(p[0]) || 0;
-      const h = Number(p[1]) || 0;
-      const t = Number(p[2]) || 1;
+      const w = (Number(p[0]) || 0) * scale;
+      const h = (Number(p[1]) || 0) * scale;
+      const t = (Number(p[2]) || 1) * scale;
       if (t >= Math.min(w, h) && Math.min(w, h) > 0) {
         lines.push(`BAR ${dot(x)},${dot(y)},${dot(w)},${dot(h)}`);
       } else {
@@ -457,19 +458,19 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
 
     if (codeName === '^GE') {
       ensureHeader();
-      lines.push(`ELLIPSE ${dot(x)},${dot(y)},${dot(Number(p[0]) || 0)},${dot(Number(p[1]) || 0)},${dot(Number(p[2]) || 1)}`);
+      lines.push(`ELLIPSE ${dot(x)},${dot(y)},${dot((Number(p[0]) || 0) * scale)},${dot((Number(p[1]) || 0) * scale)},${dot((Number(p[2]) || 1) * scale)}`);
       continue;
     }
 
     if (codeName === '^GC') {
       ensureHeader();
-      lines.push(`CIRCLE ${dot(x)},${dot(y)},${dot(Number(p[0]) || 0)},${dot(Number(p[1]) || 1)}`);
+      lines.push(`CIRCLE ${dot(x)},${dot(y)},${dot((Number(p[0]) || 0) * scale)},${dot((Number(p[1]) || 1) * scale)}`);
       continue;
     }
 
     if (codeName === '^GD') {
       ensureHeader();
-      lines.push(`DIAGONAL ${dot(x)},${dot(y)},${dot(Number(p[0]) || 0)},${dot(Number(p[1]) || 0)},${dot(Number(p[2]) || 1)}`);
+      lines.push(`DIAGONAL ${dot(x)},${dot(y)},${dot((Number(p[0]) || 0) * scale)},${dot((Number(p[1]) || 0) * scale)},${dot((Number(p[2]) || 1) * scale)}`);
       continue;
     }
 
@@ -499,10 +500,16 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
       } else if (pending.kind === 'qrcode') {
         const [cellText, eccHint] = (pending.code ?? '4:M').split(':');
         const cell = Number(cellText) || 4;
-        // FD 前缀如 MM,A / QA, 优先取纠错级别；坐标保持 FO。
         const fromField = content.match(/^([HQML])/i)?.[1]?.toUpperCase();
         const ecc = fromField || eccHint || 'M';
-        lines.push(`QRCODE ${dot(x)},${dot(y)},${ecc},${dot(cell)},A,0,${q(cleanQrPayload(content))}`);
+        const payload = cleanQrPayload(content);
+        const dynamic = /%[A-Za-z_][A-Za-z0-9_]*%/.test(payload);
+        // 动态值未知；按实测模板至少预留 Version 2，再按 ^FD 长度扩展更大的版本。
+        const size = qrDotSize(dynamic ? content : payload, cell, ecc, dynamic ? 2 : 1);
+        const qrRotation = pending.qrRotation ?? 0;
+        if (dynamic && qrRotation === 90) warnings.push(`二维码「${payload.slice(0, 24)}」含动态变量：按至少 Version 2 估算边长，实际值改变 QR 版本时需重新核对 X 坐标。`);
+        const qrX = qrRotation === 90 ? x - size : x;
+        lines.push(`QRCODE ${dot(qrX)},${dot(y)},${ecc},${dot(cell)},A,${qrRotation},M2,S7,${q(payload)}`);
       }
       pending = null;
       continue;
