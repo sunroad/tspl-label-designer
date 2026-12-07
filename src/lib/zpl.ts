@@ -354,14 +354,15 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
   return { code: lines.join('\n'), warnings };
 }
 
-/** 将 ZPL II 转为可被本设计器解析的 TSPL；sourceDpi 未指定时按目标 DPI 解读 ZPL 点值。 */
-export function importZPL(code: string, dpi: number = 203, sourceDpi: number = dpi): ZplImportResult {
+/** 将 ZPL II 转为可被本设计器解析的 TSPL；确认纸张尺寸时按 ^PW/^LL 等比缩放全部点数。 */
+export function importZPL(code: string, dpi: number = 203, size?: { width: number; height: number }): ZplImportResult {
   const warnings: string[] = [];
-  const scale = dpi / sourceDpi;
   const parsed = tokenizeZpl(code);
-  const widthDots = (parsed.widthDots || mm2d(60, sourceDpi)) * scale;
-  const heightDots = (parsed.heightDots || mm2d(40, sourceDpi)) * scale;
-
+  const scale = size && parsed.widthDots > 0 ? size.width * dpi / (25.4 * parsed.widthDots)
+    : size && parsed.heightDots > 0 ? size.height * dpi / (25.4 * parsed.heightDots)
+    : 1;
+  const widthDots = (parsed.widthDots || mm2d(60, dpi)) * scale;
+  const heightDots = (parsed.heightDots || mm2d(40, dpi)) * scale;
   let x = 0, y = 0;
   let font = '0';
   let rotation = 0;
@@ -381,7 +382,7 @@ export function importZPL(code: string, dpi: number = 203, sourceDpi: number = d
   let pending: null | { kind: 'text' | 'barcode' | 'qrcode'; code?: string; qrRotation?: number } = null;
 
   const lines: string[] = [
-    `SIZE ${fmt(d2mm(widthDots, dpi))} mm,${fmt(d2mm(heightDots, dpi))} mm`,
+    `SIZE ${fmt(size?.width ?? d2mm(widthDots, dpi))} mm,${fmt(size?.height ?? d2mm(heightDots, dpi))} mm`,
     'GAP 3 mm,0 mm',
   ];
 

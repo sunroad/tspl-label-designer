@@ -316,9 +316,9 @@ export default function App() {
   };
 
   // 解析 TSPL 并覆盖当前标签内容（导入与「应用」共用）
-  const applyTSP = (text: string) => {
+  const applyTSP = (text: string, dpi: number = label.dpi) => {
     if (!text.trim()) return;
-    const r = parseTSPL(text, label.dpi);
+    const r = parseTSPL(text, dpi);
     dispatch({ type: 'edit', change: (doc) => ({ ...doc, label: r.label, elements: r.elements,
       variables: appendMissingVariables(r.elements, doc.variables) }) });
     setSelectedIds([]);
@@ -326,12 +326,12 @@ export default function App() {
     if (r.errors.length) console.warn('TSPL 应用提示：', r.errors);
   };
 
-  const doImport = (text: string, format: ImportFormat = 'tsc', sourceDpi: number = label.dpi) => {
+  const doImport = (text: string, format: ImportFormat = 'tsc', targetDpi: number = label.dpi, size?: { width: number; height: number }) => {
     if (format === 'zpl') {
-      const converted = importZPL(text, label.dpi, sourceDpi);
+      const converted = importZPL(text, targetDpi, size);
       // eslint-disable-next-line no-console
       if (converted.warnings.length) console.warn('ZPL 导入提示：', converted.warnings);
-      applyTSP(converted.text);
+      applyTSP(converted.text, targetDpi);
     } else {
       applyTSP(text);
     }

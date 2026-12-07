@@ -48,10 +48,13 @@ export default function Canvas({
 }: Props) {
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const footerRef = React.useRef<HTMLDivElement>(null);
+  // 垂直刻度数字在长刻度外侧横排，按最大刻度值的位数留出空间。
+  const rulerMax = Math.ceil(rulerMode === 'dot' ? label.height * label.dpi / 25.4 : label.height);
+  const RV = Math.max(rulerMode === 'dot' ? 36 : 24, 14 + String(rulerMax).length * 6);
   const fitToView = () => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const availableWidth = viewport.clientWidth - 40 - 48 - (rulerMode !== 'off' ? 48 : 0);
+    const availableWidth = viewport.clientWidth - 40 - 48 - (rulerMode !== 'off' ? RV * 2 : 0);
     const availableHeight = viewport.clientHeight - 40 - 48 - (rulerMode !== 'off' ? 40 : 0)
       - (footerRef.current?.offsetHeight ?? 0) - 8;
     if (availableWidth > 0 && availableHeight > 0) {
@@ -196,8 +199,6 @@ export default function Canvas({
   const offsetX = (label.printOffsetX + printerOffset.x) * zoom * 25.4 / label.dpi;
   const offsetY = (label.printOffsetY + printerOffset.y) * zoom * 25.4 / label.dpi;
   const R = 20; // 上下水平标尺厚度（px）：容纳刻度线 8 + 数字高 9
-  // 点刻度数字可达 3–4 位，垂直标尺加宽；毫米刻度两位数够用
-  const RV = rulerMode === 'dot' ? 36 : 24;
   const rulerUnit = rulerMode === 'dot' ? 'dot' as const : 'mm' as const;
   const guideLines = guides.length > 0 && (
     <g pointerEvents="none">

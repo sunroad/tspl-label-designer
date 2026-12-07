@@ -4,6 +4,7 @@ import { DEFAULT_LABEL, DEFAULT_ELEMENTS } from '../defaults';
 import { generateZPL, importZPL } from './zpl';
 import { parseTSPL } from './parse';
 import { generateTSPL, getBox } from './tspl';
+import { mm2d } from './units';
 
 it('将演示标签转换为有纸张尺寸、文字、条码、二维码和打印份数的 ZPL II', () => {
   const { code, warnings } = generateZPL(DEFAULT_LABEL, DEFAULT_ELEMENTS);
@@ -222,14 +223,14 @@ it('二维码固定内容按纠错等级自动选 Version 1 / 2 后补偿', () =
   expect(text).toContain('QRCODE 105,700,H,10,A,90,M2,S7,"abcdefghij"');
 });
 
-it('跨 DPI 时先缩放源坐标与模块宽度，再按目标整数模块宽度补偿', () => {
+it('按确认的纸张尺寸缩放坐标与二维码模块宽度', () => {
   const code = [
     '^XA', '^PW1260', '^LL2160', '^LS30', '^LT48', '^FWR',
     '^FO355,110^BQ,2,10,5^FDMM,A%PONumber%^FS',
     '^FO30,48^GB600,4,4,B,0^FS',
     '^XZ',
   ].join('\n');
-  const { text } = importZPL(code, 203, 300);
+  const { text } = importZPL(code, 203, { width: 106.68, height: 182.88 });
   expect(text).toContain('SIZE 106.7 mm,182.9 mm');
   expect(text).toContain('REFERENCE 20,32');
   expect(text).toContain('QRCODE 65,74,M,7,A,90,M2,S7,"%PONumber%"');
@@ -237,4 +238,40 @@ it('跨 DPI 时先缩放源坐标与模块宽度，再按目标整数模块宽�
   const qr = parseTSPL(text, 203).elements.find((el) => el.type === 'qrcode')!;
   expect(getBox(qr, 203)).toEqual({ w: 175, h: 175 });
   expect(qr.x + getBox(qr, 203).w).toBe(Math.round(355 * 203 / 300));
+});
+
+it('导入时以实测宽高与打印头 DPI 换算纸张及元素点数', () => {
+  const code = '^XA^PW1200^LL1800^FO600,900^GB300,150,3^FS^XZ';
+  const { text } = importZPL(code, 203, { width: 101.6, height: 152.4 });
+  const { label, elements } = parseTSPL(text, 203);
+  expect(label).toMatchObject({ width: 101.6, height: 152.4, dpi: 203 });
+  expect(mm2d(label.width, label.dpi)).toBe(812);
+  expect(mm2d(label.height, label.dpi)).toBe(1218);
+  expect(elements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'box', x: 406, y: 609, width: 203, height: 102 }),
+  ]));
+});
+
+it('打印头为 300 DPI 时，实测 105 × 180 mm 的 ZPL 内容填充纸张', () => {
+  const code = [
+    '^XA', '^FWR', '^CW1,E:SCN.TTF', '^CI28', '^PW839', '^LL1439',
+    '^FO20,32^GB799,1405,3,B,0^FS',
+    '^A1,47,47^FO730,43^FD产品编码: %POPartNumber%^FS',
+    '^FO236,73^BQ,2,7^FDMM,A%PONumber%^FS', '^PQ1', '^XZ',
+  ].join('\n');
+  const { text } = importZPL(code, 300, { width: 105, height: 180 });
+  const { label, elements } = parseTSPL(text, 300);
+  const border = elements.find((el) => el.type === 'box')!;
+  const qr = elements.find((el) => el.type === 'qrcode')!;
+  expect(label).toMatchObject({ width: 105, height: 180, dpi: 300 });
+  expect(mm2d(label.width, label.dpi)).toBe(1240);
+  expect(mm2d(label.height, label.dpi)).toBe(2126);
+  expect(border.x + border.width).toBeGreaterThan(1200);
+  expect(border.y + border.height).toBeGreaterThan(2100);
+  expect(border.x + border.width).toBeLessThan(1240);
+  expect(border.y + border.height).toBeLessThan(2126);
+  expect(qr).toEqual(expect.objectContaining({ type: 'qrcode', cellWidth: 10, rotation: 90 }));
+  expect(elements).toEqual(expect.arrayContaining([
+    expect.objectContaining({ type: 'text', font: 'SCN.TTF', rotation: 90, content: '产品编码: %POPartNumber%' }),
+  ]));
 });

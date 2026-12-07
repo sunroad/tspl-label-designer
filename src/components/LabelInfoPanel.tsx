@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { LabelSettings, PrinterOffset } from '../types';
-import { Field, Num, Sel, SectionHeader } from './ui';
+import { Field, Num, Sel, SectionHeader, inputStyle } from './ui';
 
 interface Props {
   label: LabelSettings;
@@ -13,6 +14,8 @@ interface Props {
 }
 
 export default function LabelInfoPanel({ label, printerOffset, open, printerOpen, onToggle, onPrinterToggle, onChange, onPrinterOffsetChange }: Props) {
+  const [dpiInput, setDpiInput] = useState(String(label.dpi));
+  useEffect(() => setDpiInput(String(label.dpi)), [label.dpi]);
   return (
     <div>
       <div className="section-group">
@@ -41,7 +44,14 @@ export default function LabelInfoPanel({ label, printerOffset, open, printerOpen
           </Field>
           <Field name="打印份数"><Num value={label.copies} onChange={(v) => onChange({ copies: v })} min={1} /></Field>
           <Field name="打印头 DPI">
-            <Sel value={label.dpi} onChange={(v) => onChange({ dpi: parseInt(v) })} options={[203, 300, 600]} />
+            <input type="number" min={1} step={1} value={dpiInput} style={inputStyle}
+              onChange={(event) => {
+                const next = event.target.value;
+                setDpiInput(next);
+                const dpi = Number(next);
+                if (next !== '' && Number.isInteger(dpi) && dpi > 0) onChange({ dpi });
+              }}
+              onBlur={() => setDpiInput(String(label.dpi))} />
           </Field>
           </div>
         )}

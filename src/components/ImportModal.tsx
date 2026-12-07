@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { tokenizeZpl } from '../lib/zpl';
+import { d2mm, mm2d } from '../lib/units';
 import { btnStyle, btnPrimaryStyle, fieldLabelStyle } from './ui';
 
 export type ImportFormat = 'tsc' | 'zpl';
@@ -6,7 +8,7 @@ export type ImportFormat = 'tsc' | 'zpl';
 interface Props {
   initialText: string;
   targetDpi: number;
-  onImport: (text: string, format: ImportFormat, sourceDpi: number) => void;
+  onImport: (text: string, format: ImportFormat, targetDpi: number, size?: { width: number; height: number }) => void;
   onClose: () => void;
 }
 
@@ -18,7 +20,25 @@ const FORMATS: { id: ImportFormat; label: string }[] = [
 export default function ImportModal({ initialText, targetDpi, onImport, onClose }: Props) {
   const [text, setText] = useState(initialText);
   const [format, setFormat] = useState<ImportFormat>('tsc');
-  const [sourceDpi, setSourceDpi] = useState(targetDpi);
+  const [outputDpi, setOutputDpi] = useState(targetDpi);
+  const [widthOverride, setWidthOverride] = useState<string | null>(null);
+  const [heightOverride, setHeightOverride] = useState<string | null>(null);
+  const { widthDots, heightDots } = useMemo(() => tokenizeZpl(text), [text]);
+  const width = widthOverride === null
+    ? (heightOverride !== null && widthDots && heightDots ? Number(heightOverride) * widthDots / heightDots : widthDots ? d2mm(widthDots, outputDpi) : 60)
+    : Number(widthOverride);
+  const height = heightOverride === null
+    ? (widthOverride !== null && widthDots && heightDots ? Number(widthOverride) * heightDots / widthDots : heightDots ? d2mm(heightDots, outputDpi) : 40)
+    : Number(heightOverride);
+  const validSize = Number.isInteger(outputDpi) && outputDpi > 0 && width > 0 && height > 0;
+  const dimensionMismatch = widthDots > 0 && heightDots > 0 && widthOverride !== null && heightOverride !== null
+    && Math.abs(widthDots / width - heightDots / height) / (widthDots / width) > 0.02;
+  const setMeasuredSize = (axis: 'width' | 'height', value: string) => {
+    if (axis === 'width') setWidthOverride(value);
+    else setHeightOverride(value);
+  };
+  const coordinateScale = widthDots && width > 0 ? width * outputDpi / (25.4 * widthDots)
+    : heightDots && height > 0 ? height * outputDpi / (25.4 * heightDots) : 1;
   const selected = FORMATS.find((item) => item.id === format) ?? FORMATS[0];
 
   return (
@@ -34,12 +54,33 @@ export default function ImportModal({ initialText, targetDpi, onImport, onClose 
             </select>
           </label>
         </div>
-        {format === 'zpl' && <label style={{ ...fieldLabelStyle, padding: '12px 16px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-          源 ZPL DPI
-          <input type="number" min={1} value={sourceDpi} onChange={(e) => setSourceDpi(Number(e.target.value))}
-            style={{ width: 84, padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
-          <span>目标 {targetDpi} DPI</span>
-        </label>}
+        {format === 'zpl' && <div style={{ padding: '12px 16px 0', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+          <label style={fieldLabelStyle}>打印头 DPI
+            <input type="number" min={1} step={1} value={outputDpi} onChange={(e) => setOutputDpi(Number(e.target.value))}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
+          </label>
+          <label style={fieldLabelStyle}>标签宽度 (mm)
+            <input type="number" min={0.01} step="any" value={widthOverride ?? Number(width.toFixed(2))}
+              onChange={(e) => setMeasuredSize('width', e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
+          </label>
+          <label style={fieldLabelStyle}>标签长度 (mm)
+            <input type="number" min={0.01} step="any" value={heightOverride ?? Number(height.toFixed(2))}
+              onChange={(e) => setMeasuredSize('height', e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
+          </label>
+          <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
+            ZPL 纸张：{widthDots || '未指定 ^PW'} × {heightDots || '未指定 ^LL'} 点；目标打印头 {outputDpi} DPI：
+            {validSize ? ` ${mm2d(width, outputDpi)} × ${mm2d(height, outputDpi)} 点` : '请输入有效的 DPI 和宽高'}。
+            按确认的纸张尺寸换算全部元素；目标 DPI 会写入打印机设置。
+          </div>
+          {validSize && Math.abs(coordinateScale - 1) > 0.02 && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
+            ZPL 坐标按纸张尺寸等比缩放 ×{Number(coordinateScale.toFixed(3))}。
+          </div>}
+          {dimensionMismatch && <div role="alert" style={{ gridColumn: '1 / -1', color: '#b54708', fontSize: 12 }}>
+            指令的宽长比例与纸张尺寸不一致；按宽度等比缩放元素，请核对 ^PW / ^LL。
+          </div>}
+        </div>}
         <div style={{ padding: 16, overflow: 'auto', flex: 1 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
             aria-label={`${selected.label} 指令`}
@@ -52,7 +93,8 @@ export default function ImportModal({ initialText, targetDpi, onImport, onClose 
         </div>
         <div style={{ padding: '12px 18px', borderTop: '1px solid #e4e7ec', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button style={btnStyle} onClick={onClose}>取消</button>
-          <button style={btnPrimaryStyle} onClick={() => onImport(text, format, sourceDpi > 0 ? sourceDpi : targetDpi)}>导入</button>
+          <button style={btnPrimaryStyle} disabled={format === 'zpl' && !validSize}
+            onClick={() => onImport(text, format, outputDpi, format === 'zpl' ? { width, height } : undefined)}>导入</button>
         </div>
       </div>
     </div>
