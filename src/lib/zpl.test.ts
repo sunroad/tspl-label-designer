@@ -117,3 +117,31 @@ it('二维码预览边长按模块数×放大，坐标仍为 FO', () => {
   // 旧估算 261 点会盖住 y=320 的检验文字；真实 Version1×10=210 点止于 274。
   expect(qr.y + box.h).toBeLessThan(cert.y);
 });
+
+it('^FH_ 中的原样 UTF-8 中文与十六进制字节混用时仍能正确导入', () => {
+  const code = [
+    '^XA', '^FWR', '^CW1,A:SCN.TTF', '^CI28', '^PW1260', '^LL2160',
+    '^A1,70,70^FO660,1110^FH_^FD颜色：^FS',
+    '^A1,70,70^FO1097,64^FH_^FD产品编码: %POPartNumber%^FS',
+    '^A1,70,70^FO61,64^FH_^FD客户: %CustomerName%^FS',
+    '^A1,70,70^FO660,1610^FH_^FD数量(kg):^FS',
+    '^A1,70,70^FO660,1360^FH_^FD_E9_A2_9C色：%Color%^FS',
+    '^A1,55,55^FO1138,64^FD产品名称^FS',
+    '^XZ',
+  ].join('\n');
+  const { text } = importZPL(code, 203);
+  const contents = parseTSPL(text, 203).elements.filter((el) => el.type === 'text').map((el) => el.content);
+  expect(contents).toEqual(['颜色：', '产品编码: %POPartNumber%', '客户: %CustomerName%', '数量(kg):', '颜色：%Color%', '产品名称']);
+});
+
+it('^FH 转义符按字段生效，且支持自定义转义符', () => {
+  const code = [
+    '^XA', '^CI28',
+    '^FO0,0^A0N,24,24^FH#^FD中文#EF#BC#9A^FS',
+    '^FO0,40^A0N,24,24^FD_41 中文^FS',
+    '^XZ',
+  ].join('\n');
+  const { text } = importZPL(code);
+  const contents = parseTSPL(text).elements.filter((el) => el.type === 'text').map((el) => el.content);
+  expect(contents).toEqual(['中文：', '_41 中文']);
+});

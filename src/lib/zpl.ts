@@ -55,23 +55,23 @@ function field(value: string): string {
   return `^FH^FD${Array.from(new TextEncoder().encode(value), (byte) => `_${byte.toString(16).padStart(2, '0').toUpperCase()}`).join('')}^FS`;
 }
 
-function decodeField(data: string, hex: boolean): string {
-  if (!hex) return data;
+function decodeField(data: string, hexIndicator: string | null): string {
+  if (hexIndicator === null) return data;
   const bytes: number[] = [];
+  const encoder = new TextEncoder();
+  let rawStart = 0;
   for (let i = 0; i < data.length;) {
-    if (data[i] === '_' && i + 2 < data.length && /[0-9a-fA-F]{2}/.test(data.slice(i + 1, i + 3))) {
+    if (data[i] === hexIndicator && i + 2 < data.length && /^[0-9a-fA-F]{2}$/.test(data.slice(i + 1, i + 3))) {
+      for (const byte of encoder.encode(data.slice(rawStart, i))) bytes.push(byte);
       bytes.push(parseInt(data.slice(i + 1, i + 3), 16));
       i += 3;
+      rawStart = i;
     } else {
-      bytes.push(data.charCodeAt(i));
       i += 1;
     }
   }
-  try {
-    return new TextDecoder().decode(Uint8Array.from(bytes));
-  } catch {
-    return data;
-  }
+  for (const byte of encoder.encode(data.slice(rawStart))) bytes.push(byte);
+  return new TextDecoder().decode(Uint8Array.from(bytes));
 }
 
 const barcodeCommands: Record<string, string> = { '128': 'BC', '39': 'B3' };
@@ -321,7 +321,7 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
   let rotation = 0;
   let charH = 24;
   let charW = 24;
-  let hex = false;
+  let hexIndicator: string | null = null;
   let narrow = 2;
   let ratio = 3;
   let byHeight = 72;
@@ -365,7 +365,7 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
     if (codeName === '^LT') { offsetY = Number(p[0]) || 0; continue; }
     if (codeName === '^LH' || codeName === '^MN') continue;
     if (codeName === '^CI' || codeName === '^FS' || codeName === '^FX' || codeName === '^FR') {
-      if (codeName !== '^FR') hex = false;
+      if (codeName !== '^FR') hexIndicator = null;
       continue;
     }
 
@@ -394,7 +394,7 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
       continue;
     }
 
-    if (codeName === '^FH') { hex = true; continue; }
+    if (codeName === '^FH') { hexIndicator = cmd.rawParams[0] || '_'; continue; }
 
     if (codeName === '^A@') {
       const sized = parseOrientSize(p, fieldOrientation);
@@ -476,8 +476,8 @@ export function importZPL(code: string, dpi: number = 203): ZplImportResult {
     if (codeName === '^FD' || codeName === '^FV' || codeName === '^SN') {
       ensureHeader();
       const raw = cmd.rawParams ?? p.join(',') ?? '';
-      const content = decodeField(raw, hex);
-      hex = false;
+      const content = decodeField(raw, hexIndicator);
+      hexIndicator = null;
       if (!pending) {
         warnings.push(`缺少字体/条码前缀的字段已跳过：${content.slice(0, 32)}`);
         continue;
