@@ -3,6 +3,9 @@ dist
 *.local
 .DS_Store
 
+# Git worktrees (local feature workspaces)
+.worktrees/
+
 # Claude Code 本地权限配置（不提交）
 .claude/settings.local.json
 
