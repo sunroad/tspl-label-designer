@@ -40,6 +40,7 @@ npm run dev
 ```bash
 npm run build   # 输出到 dist/
 npm run preview # 预览构建产物
+npm run release # 编译并将 dist/ 内容打包为根目录的 tspl-label-designer-<版本号>.zip
 ```
 
 ## 项目结构

@@ -1,5 +1,6 @@
 node_modules
 dist
+/tspl-label-designer-*.zip
 *.local
 .DS_Store
 
