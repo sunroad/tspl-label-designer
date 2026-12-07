@@ -54,33 +54,38 @@ export default function ImportModal({ initialText, targetDpi, onImport, onClose 
             </select>
           </label>
         </div>
-        {format === 'zpl' && <div style={{ padding: '12px 16px 0', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+        <div style={{ padding: '12px 16px 0', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
           <label style={fieldLabelStyle}>打印头 DPI
             <input type="number" min={1} step={1} value={outputDpi} onChange={(e) => setOutputDpi(Number(e.target.value))}
               style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
           </label>
-          <label style={fieldLabelStyle}>标签宽度 (mm)
-            <input type="number" min={0.01} step="any" value={widthOverride ?? Number(width.toFixed(2))}
-              onChange={(e) => setMeasuredSize('width', e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
-          </label>
-          <label style={fieldLabelStyle}>标签长度 (mm)
-            <input type="number" min={0.01} step="any" value={heightOverride ?? Number(height.toFixed(2))}
-              onChange={(e) => setMeasuredSize('height', e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
-          </label>
-          <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
-            ZPL 纸张：{widthDots || '未指定 ^PW'} × {heightDots || '未指定 ^LL'} 点；目标打印头 {outputDpi} DPI：
-            {validSize ? ` ${mm2d(width, outputDpi)} × ${mm2d(height, outputDpi)} 点` : '请输入有效的 DPI 和宽高'}。
-            按确认的纸张尺寸换算全部元素；目标 DPI 会写入打印机设置。
-          </div>
-          {validSize && Math.abs(coordinateScale - 1) > 0.02 && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
-            ZPL 坐标按纸张尺寸等比缩放 ×{Number(coordinateScale.toFixed(3))}。
+          {format === 'tsc' && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
+            TSPL 指令不包含 DPI；按所选打印头 DPI 预览，元素点坐标保持原值。
           </div>}
-          {dimensionMismatch && <div role="alert" style={{ gridColumn: '1 / -1', color: '#b54708', fontSize: 12 }}>
-            指令的宽长比例与纸张尺寸不一致；按宽度等比缩放元素，请核对 ^PW / ^LL。
-          </div>}
-        </div>}
+          {format === 'zpl' && <>
+            <label style={fieldLabelStyle}>标签宽度 (mm)
+              <input type="number" min={0.01} step="any" value={widthOverride ?? Number(width.toFixed(2))}
+                onChange={(e) => setMeasuredSize('width', e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
+            </label>
+            <label style={fieldLabelStyle}>标签长度 (mm)
+              <input type="number" min={0.01} step="any" value={heightOverride ?? Number(height.toFixed(2))}
+                onChange={(e) => setMeasuredSize('height', e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid #d0d5dd', borderRadius: 6 }} />
+            </label>
+            <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
+              ZPL 纸张：{widthDots || '未指定 ^PW'} × {heightDots || '未指定 ^LL'} 点；目标打印头 {outputDpi} DPI：
+              {validSize ? ` ${mm2d(width, outputDpi)} × ${mm2d(height, outputDpi)} 点` : '请输入有效的 DPI 和宽高'}。
+              按确认的纸张尺寸换算全部元素；目标 DPI 会写入打印机设置。
+            </div>
+            {validSize && Math.abs(coordinateScale - 1) > 0.02 && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#667085' }}>
+              ZPL 坐标按纸张尺寸等比缩放 ×{Number(coordinateScale.toFixed(3))}。
+            </div>}
+            {dimensionMismatch && <div role="alert" style={{ gridColumn: '1 / -1', color: '#b54708', fontSize: 12 }}>
+              指令的宽长比例与纸张尺寸不一致；按宽度等比缩放元素，请核对 ^PW / ^LL。
+            </div>}
+          </>}
+        </div>
         <div style={{ padding: 16, overflow: 'auto', flex: 1 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} spellCheck={false}
             aria-label={`${selected.label} 指令`}
@@ -93,7 +98,7 @@ export default function ImportModal({ initialText, targetDpi, onImport, onClose 
         </div>
         <div style={{ padding: '12px 18px', borderTop: '1px solid #e4e7ec', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button style={btnStyle} onClick={onClose}>取消</button>
-          <button style={btnPrimaryStyle} disabled={format === 'zpl' && !validSize}
+          <button style={btnPrimaryStyle} disabled={!Number.isInteger(outputDpi) || outputDpi <= 0 || (format === 'zpl' && !validSize)}
             onClick={() => onImport(text, format, outputDpi, format === 'zpl' ? { width, height } : undefined)}>导入</button>
         </div>
       </div>

@@ -333,7 +333,7 @@ export default function App() {
       if (converted.warnings.length) console.warn('ZPL 导入提示：', converted.warnings);
       applyTSP(converted.text, targetDpi);
     } else {
-      applyTSP(text);
+      applyTSP(text, targetDpi);
     }
     setShowImport(false);
   };
