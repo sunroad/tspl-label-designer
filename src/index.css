@@ -387,6 +387,22 @@ body {
   background: #f7faff;
 }
 .import-setting p { margin: 5px 0 0; font-size: 12px; color: #667085; }
+
+.import-dimensions {
+  margin: -8px 0 20px;
+  padding: 13px 15px;
+  border: 1px solid #e4e7ec;
+  border-radius: 9px;
+}
+.import-dimensions-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.import-dimensions-heading > span:last-child { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: #667085; }
+.import-size-fields { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.import-size-fields > span { color: #98a2b3; }
+.import-size-fields label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #667085; }
+.import-size-fields label span { display: flex; align-items: center; gap: 6px; color: #98a2b3; }
+.import-size-fields input { width: 88px; height: 32px; padding: 0 8px; border: 1px solid #d0d5dd; border-radius: 6px; color: #1d2939; font-size: 13px; font-weight: 600; }
+.import-size-fields input:focus { outline: 2px solid #bfd3ff; border-color: #2563eb; }
+.import-dimensions p { margin: 9px 0 0; font-size: 11px; line-height: 1.5; color: #667085; }
 .import-dpi-input {
   display: flex;
   align-items: center;
@@ -454,6 +470,7 @@ body {
   color: #1d2939;
   font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+.import-dimensions ~ .import-textarea { min-height: 120px; height: 120px; }
 .import-textarea::placeholder { color: #98a2b3; }
 .import-textarea:focus { border-color: #2563eb; background: #fff; box-shadow: 0 0 0 3px #dbeafe; }
 .import-meta { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 10px; }
@@ -483,4 +500,8 @@ body {
   .import-choose-file { display: none; }
   .import-setting { gap: 8px; }
   .import-dpi-input { width: 96px; }
+  .import-dimensions-heading { flex-wrap: wrap; }
+  .import-size-fields { gap: 5px; }
+  .import-size-fields label { gap: 4px; }
+  .import-size-fields input { width: 68px; }
 }

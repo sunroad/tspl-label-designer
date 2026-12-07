@@ -327,9 +327,9 @@ export default function App() {
     if (r.errors.length) console.warn('TSPL 应用提示：', r.errors);
   };
 
-  const doImport = (text: string, format: ImportFormat, targetDpi: number) => {
+  const doImport = (text: string, format: ImportFormat, targetDpi: number, size?: { width: number; height: number }) => {
     if (format === 'zpl') {
-      const converted = importZPL(text, targetDpi);
+      const converted = importZPL(text, targetDpi, size);
       // eslint-disable-next-line no-console
       if (converted.warnings.length) console.warn('ZPL 导入提示：', converted.warnings);
       applyTSP(converted.text, targetDpi);

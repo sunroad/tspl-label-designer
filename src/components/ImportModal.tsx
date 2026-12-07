@@ -1,16 +1,19 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, FileCode2, FileUp, X } from 'lucide-react';
 import { detectImportFormat, type ImportFormat } from '../lib/importFormat';
+import { tokenizeZpl } from '../lib/zpl';
+import { d2mm } from '../lib/units';
 
 interface Props {
   targetDpi: number;
-  onImport: (text: string, format: ImportFormat, targetDpi: number) => void;
+  onImport: (text: string, format: ImportFormat, targetDpi: number, size?: { width: number; height: number }) => void;
   onClose: () => void;
 }
 
 export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
   const [text, setText] = useState('');
   const [outputDpi, setOutputDpi] = useState(targetDpi);
+  const [actualSize, setActualSize] = useState<{ width: string; height: string } | null>(null);
   const [fileName, setFileName] = useState('');
   const [reading, setReading] = useState(false);
   const [readError, setReadError] = useState('');
@@ -20,10 +23,16 @@ export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
   const fileId = useId();
   const [dragging, setDragging] = useState(false);
   const format = detectImportFormat(text);
+  const zplSize = useMemo(() => format === 'zpl' ? tokenizeZpl(text) : null, [format, text]);
+  const validDpi = Number.isInteger(outputDpi) && outputDpi > 0;
+  const inferredWidth = zplSize && validDpi ? String(Number(d2mm(zplSize.widthDots, outputDpi).toFixed(3)) || 60) : '';
+  const inferredHeight = zplSize && validDpi ? String(Number(d2mm(zplSize.heightDots, outputDpi).toFixed(3)) || 40) : '';
+  const validSize = !actualSize || (Number(actualSize.width) > 0 && Number(actualSize.height) > 0);
 
   const readFile = async (file: File) => {
     const id = ++readId.current;
     setText('');
+    setActualSize(null);
     setFileName(file.name);
     setReadError('');
     setReading(true);
@@ -60,6 +69,22 @@ export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
               <span>DPI</span>
             </div>
           </div>
+          {zplSize && (
+            <div className="import-dimensions">
+              <div className="import-dimensions-heading">
+                <span className="import-label">导入标签尺寸</span>
+                <span>{zplSize.widthDots ? `^PW${zplSize.widthDots}` : '缺少 ^PW'} · {zplSize.heightDots ? `^LL${zplSize.heightDots}` : '缺少 ^LL'}（点）</span>
+              </div>
+              <div className="import-size-fields">
+                <label>宽度 <span><input type="number" min="0.1" step="any" value={actualSize?.width ?? inferredWidth}
+                  onChange={(e) => setActualSize({ width: e.target.value, height: actualSize?.height ?? inferredHeight })} /> mm</span></label>
+                <span aria-hidden="true">×</span>
+                <label>长度 <span><input type="number" min="0.1" step="any" value={actualSize?.height ?? inferredHeight}
+                  onChange={(e) => setActualSize({ width: actualSize?.width ?? inferredWidth, height: e.target.value })} /> mm</span></label>
+              </div>
+              <p>按所选 DPI 从点数换算；如实际纸张尺寸不同，可直接修改，元素将等比缩放。</p>
+            </div>
+          )}
 
           <div className="import-section-title">
             <span className="import-label">上传指令文件</span>
@@ -94,6 +119,7 @@ export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
             setReadError('');
             setFileName('');
             setText(e.target.value);
+            setActualSize(null);
           }} spellCheck={false} aria-label="打印机指令" className="import-textarea"
             placeholder={'在这里粘贴 ZPL 或 TSPL 指令…\n例如：SIZE 60 mm,40 mm'} />
           <div className="import-meta">
@@ -118,8 +144,8 @@ export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
           <span>导入后可继续编辑标签内容</span>
           <div className="import-actions">
             <button type="button" className="import-cancel" onClick={onClose}>取消</button>
-            <button type="button" className="import-submit" disabled={reading || !format || !Number.isInteger(outputDpi) || outputDpi <= 0}
-              onClick={() => { if (format) onImport(text, format, outputDpi); }}>导入标签</button>
+            <button type="button" className="import-submit" disabled={reading || !format || !validDpi || !validSize}
+              onClick={() => { if (format) onImport(text, format, outputDpi, actualSize ? { width: Number(actualSize.width), height: Number(actualSize.height) } : undefined); }}>导入标签</button>
           </div>
         </footer>
       </div>
