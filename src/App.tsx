@@ -19,6 +19,8 @@ import CalibrateModal from './components/CalibrateModal';
 import { iconBtnStyle } from './components/ui';
 import VariablePanel from './components/VariablePanel';
 import { appendMissingVariables, loadVariables, previewElement, saveVariables, type VariableDefinition } from './lib/variables';
+import { loadDocument, saveDocument } from './lib/documentStorage';
+import { newId } from './lib/id';
 
 type Document = { label: LabelSettings; elements: LabelElement[]; variables: VariableDefinition[] };
 type History = { present: Document; past: Document[]; future: Document[]; dragging: boolean };
@@ -43,9 +45,6 @@ function historyReducer(state: History, action: HistoryAction): History {
   return { present: next, past: action.drag && state.dragging ? state.past : [...state.past, state.present].slice(-30),
     future: [], dragging: !!action.drag };
 }
-
-let uid = 10000;
-const nid = () => 'e' + uid++;
 
 // 屏幕 PPI 持久化 key；屏幕是稳定硬件属性，属「设置」类，刷新后保留 1:1 校准
 const PPI_KEY = 'tspl:screenPpi';
@@ -75,10 +74,17 @@ function readScreenPpi(): number {
 }
 
 export default function App() {
-  const [history, dispatch] = useReducer(historyReducer, undefined, (): History => ({
-    present: { label: DEFAULT_LABEL, elements: DEFAULT_ELEMENTS, variables: loadVariables() },
-    past: [], future: [], dragging: false,
-  }));
+  const [history, dispatch] = useReducer(historyReducer, undefined, (): History => {
+    const saved = loadDocument();
+    return {
+      present: {
+        label: saved?.label ?? DEFAULT_LABEL,
+        elements: saved?.elements ?? DEFAULT_ELEMENTS,
+        variables: loadVariables(),
+      },
+      past: [], future: [], dragging: false,
+    };
+  });
   const { label, elements, variables } = history.present;
   const [printerOffset, setPrinterOffset] = useState<PrinterOffset>(readPrinterOffset);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -118,6 +124,34 @@ export default function App() {
   }, [printerOffset]);
 
   useEffect(() => { saveVariables(variables); }, [variables]);
+
+  // 标签与元素配置自动缓存到本地；拖动等连续编辑做短暂防抖，页面隐藏/关闭时立即落盘
+  const latestDocumentRef = useRef({ label, elements });
+  const saveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    latestDocumentRef.current = { label, elements };
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      saveDocument(latestDocumentRef.current);
+    }, 300);
+  }, [label, elements]);
+  useEffect(() => {
+    const flush = () => {
+      if (saveTimerRef.current === null) return;
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      saveDocument(latestDocumentRef.current);
+    };
+    const onVisibilityChange = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flush();
+    };
+  }, []);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 799px)');
     const update = () => { setCompactToolbar(media.matches); setToolbarOpen(false); };
@@ -236,7 +270,7 @@ export default function App() {
         pasteCountRef.current = 0;
       } else if (modifier && key === 'v' && !event.shiftKey && copiedElementsRef.current.length) {
         const offset = mm2d(2 * ++pasteCountRef.current, label.dpi);
-        const copies = copiedElementsRef.current.map((el) => ({ ...el, id: nid(), x: el.x + offset, y: el.y + offset } as LabelElement));
+        const copies = copiedElementsRef.current.map((el) => ({ ...el, id: newId(), x: el.x + offset, y: el.y + offset } as LabelElement));
         dispatch({ type: 'edit', change: (doc) => ({ ...doc, elements: [...doc.elements, ...copies] }) });
         setSelectedIds(copies.map((el) => el.id));
       } else if (modifier && key === 'z' && !event.shiftKey && history.past.length) {
@@ -284,7 +318,7 @@ export default function App() {
     if (!src) return;
     // 复制后向右下偏移 2mm（换算为点），与元素点存储一致
     const off = mm2d(2, label.dpi);
-    const copy = { ...src, id: nid(), x: src.x + off, y: src.y + off } as LabelElement;
+    const copy = { ...src, id: newId(), x: src.x + off, y: src.y + off } as LabelElement;
     dispatch({ type: 'edit', change: (doc) => {
       const i = doc.elements.findIndex((e) => e.id === id);
       return { ...doc, elements: [...doc.elements.slice(0, i + 1), copy, ...doc.elements.slice(i + 1)] };
@@ -295,7 +329,7 @@ export default function App() {
     // 元素坐标/尺寸一律以「点(dot)」存储；这里把 mm 默认值按当前 DPI 折算成点
     const D = label.dpi;
     const d = (mm: number): number => mm2d(mm, D);
-    const base = { id: nid(), x: d(label.width / 2 - 8), y: d(label.height / 2 - 4) };
+    const base = { id: newId(), x: d(label.width / 2 - 8), y: d(label.height / 2 - 4) };
     let el: LabelElement;
     switch (type) {
       case 'text': el = { ...base, type, font: '1', rotation: 0, xMult: 1, yMult: 1, content: '文本' }; break;
