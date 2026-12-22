@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>ZPL 导入 · 修改 · 导出｜实操长图</title>
+<style>
+  @page { margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 1080px; margin: 0 auto; background: #fff; color: #0f1c2e;
+    font-family: "Source Han Sans CN", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 15px; line-height: 1.7;
+  }
+  h1, h2, h3, p, ul, ol, table, pre { margin: 0; }
+  img { display: block; }
+  .wrap { padding: 0 64px; }
+
+  /* header */
+  header { background: #0b1b33; color: #fff; padding: 60px 64px 54px; position: relative; overflow: hidden; }
+  header::after { content: ""; position: absolute; right: -140px; top: -120px; width: 420px; height: 420px;
+                  border: 1px solid rgba(255,255,255,.08); border-radius: 50%; }
+  .eyebrow { font-size: 12px; letter-spacing: .22em; color: #7fa6e7; font-weight: 700; }
+  .badge { position: absolute; right: 64px; top: 60px; font-size: 12px; letter-spacing: .12em;
+           border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 7px 14px; color: #c9d7ef; }
+  h1 { font-size: 46px; line-height: 1.28; margin-top: 18px; letter-spacing: -.5px; }
+  h1 em { font-style: normal; color: #79a7ff; }
+  .sub { margin-top: 16px; font-size: 16px; color: #b9c8dd; line-height: 1.75; max-width: 760px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .meta span { font-size: 13px; color: #d7e2f2; background: rgba(255,255,255,.07);
+               border: 1px solid rgba(255,255,255,.13); border-radius: 8px; padding: 7px 12px; }
+  .meta b { color: #fff; font-weight: 700; }
+
+  /* flow */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 24px 64px;
+          background: #f5f8fd; border-bottom: 1px solid #e5ecf5; }
+  .flow .item { position: relative; display: flex; align-items: center; gap: 10px; }
+  .flow .item:not(:last-child)::after { content: "›"; position: absolute; right: 14px; top: 50%;
+          transform: translateY(-52%); color: #9fb0c7; font-size: 18px; }
+  .flow .n { width: 30px; height: 30px; border-radius: 9px; background: #1d4ed8; color: #fff;
+             font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .flow .t { font-size: 14px; font-weight: 700; color: #132844; }
+
+  section { padding: 56px 64px 44px; border-bottom: 1px solid #e8edf4; }
+  .shead { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 30px; }
+  .snum { width: 56px; height: 56px; border-radius: 14px; background: #eaf0ff; color: #1d4ed8;
+          font-size: 22px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
+  .skick { font-size: 12px; letter-spacing: .18em; color: #1d4ed8; font-weight: 700; }
+  h2 { font-size: 30px; line-height: 1.35; margin-top: 4px; letter-spacing: -.3px; }
+  .goal { font-size: 14.5px; color: #5b6b80; margin-top: 8px; }
+
+  .cols { display: flex; gap: 32px; align-items: flex-start; }
+  .frame { border: 1px solid #e3e8ef; border-radius: 14px; background: #f8fafc; padding: 12px; }
+  .frame img { width: 100%; border-radius: 8px; }
+  .cap { font-size: 12.5px; color: #6b7a90; margin-top: 10px; line-height: 1.6; }
+  .cap b { color: #344054; }
+
+  ul.pts { list-style: none; padding: 0; margin: 0; }
+  ul.pts li { position: relative; padding-left: 26px; margin-bottom: 12px; font-size: 14.5px; color: #22334d; }
+  ul.pts li::before { content: ""; position: absolute; left: 0; top: 9px; width: 7px; height: 7px;
+                      border-radius: 50%; background: #1d4ed8; }
+  ul.pts b { font-weight: 700; }
+  .muted { color: #5b6b80; }
+  .mono { font-family: "SF Mono", Menlo, monospace; font-size: 13px; }
+
+  .callout { margin-top: 22px; border-left: 3px solid #1d4ed8; background: #f2f6ff;
+             border-radius: 0 10px 10px 0; padding: 14px 18px; font-size: 13.5px; color: #21395f; }
+  .callout b { color: #1d4ed8; }
+  .callout.amber { border-left-color: #b45309; background: #fff8ec; color: #5c3a10; }
+  .callout.amber b { color: #b45309; }
+
+  table.vars { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.vars th { text-align: left; font-size: 11px; letter-spacing: .1em; color: #7a8aa0;
+                  text-transform: uppercase; padding: 8px 10px; border-bottom: 1px solid #d7dee8; }
+  table.vars td { padding: 9px 10px; border-bottom: 1px solid #eef2f7; }
+  table.vars tr:nth-child(even) td { background: #f9fbfe; }
+  table.vars td:first-child { white-space: nowrap; }
+  table.vars td:last-child { color: #1d2939; font-weight: 600; }
+  .vhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .vhead span { font-size: 12px; color: #7a8aa0; }
+
+  .diff { display: flex; flex-direction: column; gap: 14px; }
+  .chg { border: 1px solid #e3e8ef; border-radius: 12px; overflow: hidden; }
+  .chg .k { font-size: 11px; letter-spacing: .12em; color: #7a8aa0; padding: 8px 12px 0; }
+  .chg code { display: block; font-family: "SF Mono", Menlo, monospace; font-size: 11.5px;
+              padding: 8px 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
+  .chg .old { color: #9a3412; background: #fff6ee; }
+  .chg .new { color: #0f5132; background: #eefaf3; }
+
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .chips div { border: 1px solid #e3e8ef; border-radius: 10px; background: #fbfcfe; padding: 12px 14px;
+               font-size: 13.5px; font-weight: 600; color: #22334d; }
+  .check { list-style: none; padding: 0; margin: 0; }
+  .check li { position: relative; padding-left: 30px; margin-bottom: 14px; font-size: 14.5px; }
+  .check li::before { content: "✓"; position: absolute; left: 0; top: 0; width: 20px; height: 20px;
+                      border-radius: 6px; background: #e7f6ee; color: #0f766e; font-size: 12px;
+                      display: flex; align-items: center; justify-content: center; }
+
+  footer { background: #0b1b33; color: #9fb1c9; padding: 26px 64px; font-size: 12.5px;
+           display: flex; justify-content: space-between; }
+  footer b { color: #fff; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="badge">实操长图 · 2026.12.07</div>
+  <div class="eyebrow">ZPL WORKFLOW · 实机演示</div>
+  <h1>ZPL 文件：导入 <em>→</em> 修改 <em>→</em> 再导出</h1>
+  <p class="sub">拿一张真实的采购标签模板 <b>POLabel(2).zpl</b> 走完整闭环：导入后只改模板格式（文案、字号、版式），变量值保持不动，再导出新的 .zpl 并回读校验。</p>
+  <div class="meta">
+    <span>源文件 <b>POLabel(2).zpl</b></span>
+    <span><b>1260 × 2160</b> 点</span>
+    <span><b>157.7 × 270.3</b> mm · 203 DPI</span>
+    <span><b>7</b> 个 <span class="mono">%…%</span> 变量</span>
+    <span>自定字体 <b>SCN.TTF</b></span>
+  </div>
+</header>
+
+<div class="flow">
+  <div class="item"><span class="n">01</span><span class="t">导入 .zpl</span></div>
+  <div class="item"><span class="n">02</span><span class="t">改格式 / 文案</span></div>
+  <div class="item"><span class="n">03</span><span class="t">导出 .zpl</span></div>
+  <div class="item"><span class="n">04</span><span class="t">回读校验</span></div>
+</div>
+
+<section>
+  <div class="shead">
+    <div class="snum">01</div>
+    <div>
+      <div class="skick">IMPORT</div>
+      <h2>导入 ZPL 文件</h2>
+      <div class="goal">支持上传 .zpl，也支持直接粘贴指令；按打印头 DPI 换算纸张尺寸。</div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div style="flex:0 0 520px">
+      <div class="frame"><img src="截图-zpl/p1-导入ZPL.png" alt="导入 POLabel(2).zpl，识别为 ZPL II，157.655 × 270.266 mm"></div>
+      <div class="cap"><b>导入弹窗</b> — 文件识别为 ZPL II；<span class="mono">^PW1260 · ^LL2160</span> 换算为 157.655 × 270.266 mm。</div>
+    </div>
+    <div style="flex:1">
+      <ul class="pts">
+        <li>工具栏点 <b>导入打印机指令</b>，选择 <span class="mono">.zpl</span> 文件（或把指令粘贴进文本框）。</li>
+        <li>自动识别格式，并按 <b>203 DPI</b> 把 <span class="mono">^PW1260 / ^LL2160</span> 换算成 <b>157.7 × 270.3 mm</b>。</li>
+        <li>实际纸宽不同时直接改宽/长，元素等比缩放；确认后点 <b>导入标签</b>。</li>
+      </ul>
+      <div class="frame" style="margin-top:22px; width:300px">
+        <img src="截图-zpl/p2b-导入标签.png" alt="导入后的标签上半部：变量预览值为 0">
+      </div>
+      <div class="cap" style="width:372px"><b>导入结果（上半部）</b> — 方框、文本、二维码还原为可编辑元素；7 个 <span class="mono">%…%</span> 变量自动登记，预览值暂为 0。</div>
+    </div>
+  </div>
+
+  <div class="callout"><b>提示</b>　该模板用了 <span class="mono">^FWR</span>（字段旋转 90°）和 <span class="mono">^CW1,E:SCN.TTF</span>（自定义字体）。导入后文字沿旋转方向排布，位置、字号仍可在右侧属性面板调整。</div>
+</section>
+
+<section>
+  <div class="shead">
+    <div class="snum">02</div>
+    <div>
+      <div class="skick">EDIT</div>
+      <h2>按需要改模板格式</h2>
+      <div class="goal">文案、字号、位置、字体都能改；变量占位符原样保留，不需要填值。</div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div style="flex:0 0 280px">
+      <div class="frame"><img src="截图-zpl/p5-修改文案.png" alt="文本内容改为 品名: %POPartDesc%"></div>
+      <div class="cap"><b>改文案</b> — 「产品名称:」改为「品名:」，指令中的 <span class="mono">^FD…^FS</span> 随之更新。</div>
+    </div>
+    <div style="flex:0 0 320px">
+      <div class="frame"><img src="截图-zpl/p6-修改结果.png" alt="改完格式的标签上半部"></div>
+      <div class="cap"><b>改完的画布（上半部）</b> — 客户下移避开纸边，数量(kg) 收进格内；变量仍为占位符（显示 0）。</div>
+    </div>
+    <div style="flex:1">
+      <ul class="pts">
+        <li><b>文案</b>：产品名称 → 品名。</li>
+        <li><b>字宽</b>：数量(kg) 的横向放大由 <span class="mono">2.92</span> 调到 <span class="mono">0.85</span>，整行收进单元格。</li>
+        <li><b>位置</b>：客户下移 66 点（<span class="mono">^FO69,64</span> → <span class="mono">69,130</span>），避开纸边。</li>
+        <li><b>其余不动</b>：二维码、方框与 <span class="mono">^PW / ^LL</span> 保持模板原样。</li>
+        <li><b>变量不填</b>：7 个 <span class="mono">%…%</span> 原样留着，值由业务程序替换。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="vhead" style="margin-top:30px"><b>右侧面板可改的格式项</b><span>改完都会写回 ZPL</span></div>
+  <div class="chips">
+    <div>文本内容</div><div>字体</div><div>X / Y 坐标</div><div>横向 / 纵向放大</div>
+    <div>旋转角度</div><div>线宽 / 尺寸</div><div>标签宽高与间隙</div><div>码制 / 纠错等级</div>
+  </div>
+
+  <div class="callout"><b>不用填变量值</b>　画布上的「0」只是预览值；模板交付时保留 <span class="mono">%PONumber%</span>、<span class="mono">%CustomerName%</span> 等占位符，实际打印前由业务系统替换。</div>
+</section>
+
+<section>
+  <div class="shead">
+    <div class="snum">03</div>
+    <div>
+      <div class="skick">EXPORT</div>
+      <h2>导出新的 .zpl</h2>
+      <div class="goal">点 ZPL 查看、复制或下载；导出前先读警告，确认打印机具备条件。</div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div style="flex:0 0 520px">
+      <div class="frame"><img src="截图-zpl/p7-导出ZPL.png" alt="ZPL II 指令弹窗：警告与完整指令"></div>
+      <div class="cap"><b>ZPL II 弹窗</b> — 右上角为 复制 / 下载 .zpl / 关闭；顶部列出转换警告。</div>
+    </div>
+    <div style="flex:1">
+      <ul class="pts" style="margin-bottom:18px">
+        <li>点工具栏 <b>ZPL</b>，弹窗显示由画布重算的完整指令。</li>
+        <li><b>复制</b> 取走文本，或 <b>下载 .zpl</b> 保存文件。</li>
+        <li>警告逐条核对：<span class="mono">SCN.TTF</span> 要装到打印机；非 ASCII 字符需字体支持；间隙在打印机介质校准里设置。</li>
+      </ul>
+      <div class="vhead"><b>本次只改了 3 行</b><span>^PW / ^LL 不变</span></div>
+      <div class="diff">
+        <div class="chg">
+          <div class="k">文案</div>
+          <code class="old">^A1,70,70^FO980,64^FD产品名称: %POPartDesc%^FS</code>
+          <code class="new">^A1,70,70^FO980,64^FD品名: %POPartDesc%^FS</code>
+        </div>
+        <div class="chg">
+          <div class="k">客户位置</div>
+          <code class="old">^A1,70,70^FO69,64^FD客户: %CustomerName%^FS</code>
+          <code class="new">^A1,70,70^FO69,130^FD客户: %CustomerName%^FS</code>
+        </div>
+        <div class="chg">
+          <div class="k">数量字宽</div>
+          <code class="old">^A1,70,70^FO380,639^FD数量(kg):^FS</code>
+          <code class="new">^A1,70,20^FO380,639^FD数量(kg):^FS</code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout amber" style="margin-top:26px"><b>注意</b>　变量值不用填：文件里仍是 <span class="mono">%PONumber%</span>、<span class="mono">%CustomerName%</span> 等占位符，实际打印前由业务系统替换。</div>
+</section>
+
+<section>
+  <div class="shead">
+    <div class="snum">04</div>
+    <div>
+      <div class="skick">VERIFY</div>
+      <h2>回读校验</h2>
+      <div class="goal">把新文件重新导入一次，确认尺寸、元素和改动都在，再交给打印环节。</div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div style="flex:0 0 300px">
+      <div class="frame"><img src="截图-zpl/p8-回读校验.png" alt="重新导入导出文件后的标签上半部"></div>
+      <div class="cap"><b>再次导入（上半部）</b> — 版式与修改后的画布一致。</div>
+    </div>
+    <div style="flex:1">
+      <ul class="check">
+        <li><b>尺寸未变</b>：<span class="mono">^PW1260 · ^LL2160</span> 仍是 157.7 × 270.3 mm。</li>
+        <li><b>三处改动都在</b>：<span class="mono">品名:</span>、<span class="mono">^A1,70,20</span>、<span class="mono">^FO69,130</span>。</li>
+        <li><b>变量仍为占位符</b>：7 个 <span class="mono">%…%</span> 完整保留，预览值 0 未写入。</li>
+        <li><b>打印前确认</b>：打印机安装 <span class="mono">SCN.TTF</span>、完成介质校准，再发送 .zpl。</li>
+      </ul>
+      <div class="callout"><b>文件</b>　原始 <span class="mono">POLabel(2).zpl</span> 与修改后的 <span class="mono">POLabel-修改后.zpl</span> 一并放在 <span class="mono">图文教程/</span>，可直接对照。</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span><b>TSPL 标签设计器</b> · ZPL 实操长图</span>
+  <span>www.transce.com.cn/TSPLDesigner · 2026.12.07</span>
+</footer>
+
+</body>
+</html>
