@@ -45,13 +45,66 @@ export function appendMissingVariables(elements: LabelElement[], variables: Vari
   return added.length ? [...variables, ...added] : variables;
 }
 
-/** 只替换已定义的占位符；未定义的内容保持原样，且替换值不再递归展开。 */
-export function resolvePreview(content: string, variables: VariableDefinition[]): string {
-  if (!variables.length) return content;
-  const values = new Map(variables.map(({ token, preview }) => [token, preview]));
+/** 一次扫描完成全部替换：较长占位符优先，替换结果不再递归展开。 */
+function replaceTokens(content: string, replacements: [string, string][]): string {
+  if (!replacements.length) return content;
+  const values = new Map(replacements);
   const pattern = new RegExp([...values.keys()].sort((a, b) => b.length - a.length)
     .map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
   return content.replace(pattern, (token) => values.get(token)!);
+}
+
+/** 只替换已定义的占位符；未定义的内容保持原样，且替换值不再递归展开。 */
+export function resolvePreview(content: string, variables: VariableDefinition[]): string {
+  return replaceTokens(content, variables.map(({ token, preview }) => [token, preview]));
+}
+
+/** 同步替换画布内容中的变量名（批量改名时一次性替换，避免链式覆盖）。 */
+export function renameTokens(content: string, renames: [string, string][]): string {
+  return replaceTokens(content, renames);
+}
+
+/** 解析批量编辑文本：每行“变量=预览值”，空行忽略。 */
+export function parseVariablesText(text: string): { variables: VariableDefinition[]; error: string | null } {
+  const variables: VariableDefinition[] = [];
+  const seen = new Set<string>();
+  const lines = text.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index].trim();
+    if (!line) continue;
+    const separator = line.indexOf('=');
+    if (separator < 0) return { variables: [], error: `第 ${index + 1} 行缺少 “=”，格式应为 变量=预览值` };
+    const token = line.slice(0, separator).trim();
+    const preview = line.slice(separator + 1).trim();
+    if (!VARIABLE_TOKEN.test(token)) {
+      return { variables: [], error: `第 ${index + 1} 行变量格式无效：${token}（如 %name%、##name##）` };
+    }
+    if (!preview) return { variables: [], error: `第 ${index + 1} 行预览值不能为空` };
+    if (seen.has(token)) return { variables: [], error: `第 ${index + 1} 行变量重复：${token}` };
+    seen.add(token);
+    variables.push({ token, preview });
+  }
+  return { variables, error: null };
+}
+
+/** 对比新旧变量：被移除且唯一同预览值的新变量视为改名，用于同步画布占位符。 */
+export function diffVariables(previous: VariableDefinition[], next: VariableDefinition[]): {
+  variables: VariableDefinition[];
+  renames: [string, string][];
+} {
+  const previousTokens = new Set(previous.map(({ token }) => token));
+  const nextTokens = new Set(next.map(({ token }) => token));
+  const removed = previous.filter(({ token }) => !nextTokens.has(token));
+  const added = next.filter(({ token }) => !previousTokens.has(token));
+  const renames: [string, string][] = [];
+  const used = new Set<string>();
+  for (const item of added) {
+    const matches = removed.filter(({ token, preview }) => !used.has(token) && preview === item.preview);
+    if (matches.length !== 1) continue;
+    used.add(matches[0].token);
+    renames.push([matches[0].token, item.token]);
+  }
+  return { variables: next, renames };
 }
 
 export function previewElement(el: LabelElement, variables: VariableDefinition[]): LabelElement {

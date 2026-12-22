@@ -19,7 +19,7 @@ import type { ImportFormat } from './lib/importFormat';
 import CalibrateModal from './components/CalibrateModal';
 import { iconBtnStyle } from './components/ui';
 import VariablePanel from './components/VariablePanel';
-import { appendMissingVariables, loadVariables, previewElement, saveVariables, type VariableDefinition } from './lib/variables';
+import { appendMissingVariables, loadVariables, previewElement, renameTokens, saveVariables, type VariableDefinition } from './lib/variables';
 import { loadDocument, saveDocument } from './lib/documentStorage';
 import { newId } from './lib/id';
 
@@ -592,9 +592,12 @@ export default function App() {
               onPrinterOffsetChange={(patch) => setPrinterOffset((offset) => ({ ...offset, ...patch }))}
             />
             <VariablePanel variables={variables} open={variablesOpen} onToggle={() => setVariablesOpen((o) => !o)}
-              onChange={(next, rename) => dispatch({ type: 'edit', change: (doc) => ({ ...doc, variables: next,
-                elements: rename ? doc.elements.map((el) => 'content' in el && el.content.includes(rename[0])
-                  ? { ...el, content: el.content.split(rename[0]).join(rename[1]) } : el) : doc.elements,
+              onChange={(next, renames) => dispatch({ type: 'edit', change: (doc) => ({ ...doc, variables: next,
+                elements: renames?.length ? doc.elements.map((el) => {
+                  if (!('content' in el)) return el;
+                  const content = renameTokens(el.content, renames);
+                  return content === el.content ? el : { ...el, content };
+                }) : doc.elements,
               }) })} />
             <ElementPropsPanel
               el={selEl}

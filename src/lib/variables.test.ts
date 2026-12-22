@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { DEFAULT_LABEL } from '../defaults';
 import type { LabelElement } from '../types';
 import { generateTSPL, getBox } from './tspl';
-import { appendMissingVariables, previewElement, resolvePreview, VARIABLE_TOKEN } from './variables';
+import { appendMissingVariables, diffVariables, parseVariablesText, previewElement, renameTokens, resolvePreview, VARIABLE_TOKEN } from './variables';
 import { parseTSPL } from './parse';
 
 it('变量仅改变预览内容和文字宽度，TSPL 导出保留占位符', () => {
@@ -54,4 +54,36 @@ it('应用 TSPL 后补齐新变量并以 0 预览，已有定义保持不变', (
   ]);
   expect(previewElement(elements[0], variables)).toMatchObject({ content: '原值 / 0 / 0' });
   expect(appendMissingVariables(elements, variables)).toBe(variables);
+});
+
+it('批量编辑文本按“变量=预览值”解析，忽略空行并报告行号错误', () => {
+  expect(parseVariablesText('\n%order%=A=B\n  ##batch## = 2026 \n')).toEqual({
+    variables: [{ token: '%order%', preview: 'A=B' }, { token: '##batch##', preview: '2026' }],
+    error: null,
+  });
+  expect(parseVariablesText('%order%=1\nbadline').error).toContain('第 2 行');
+  expect(parseVariablesText('bad=%name%=1').error).toContain('第 1 行');
+  expect(parseVariablesText('%name%=').error).toContain('第 1 行');
+  expect(parseVariablesText('%name%=1\n%name%=2').error).toContain('第 2 行');
+});
+
+it('批量对比只对同预览值的改名生成映射，一次性同步画布占位符', () => {
+  const previous = [
+    { token: '%a%', preview: '1' },
+    { token: '%b%', preview: '2' },
+    { token: '%c%', preview: '3' },
+  ];
+  const next = [
+    { token: '%b%', preview: '20' },
+    { token: '%a2%', preview: '1' },
+    { token: '%d%', preview: '30' },
+  ];
+  const result = diffVariables(previous, next);
+  expect(result.variables).toBe(next);
+  expect(result.renames).toEqual([['%a%', '%a2%']]);
+  expect(renameTokens('%a% / %b% / %a2%', result.renames)).toBe('%a2% / %b% / %a2%');
+});
+
+it('同时改名不产生链式覆盖', () => {
+  expect(renameTokens('%a% %b%', [['%a%', '%b%'], ['%b%', '%c%']])).toBe('%b% %c%');
 });
