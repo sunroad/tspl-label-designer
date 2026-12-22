@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { Plus } from 'lucide-react';
 import type { LabelElement, Barcode2dElement, ImageElement } from '../types';
 import { Field, Num, Sel, SectionHeader, btnStyle, iconBtnStyle } from './ui';
@@ -66,10 +67,10 @@ function FontPicker({ value, onChange }: { value: string; onChange: (font: strin
   );
 }
 
-function ContentField({ value, variables, onChange }: { value: string; variables: VariableDefinition[]; onChange: (value: string) => void }) {
+function ContentField({ value, variables, onChange, multiline = false }: { value: string; variables: VariableDefinition[]; onChange: (value: string) => void; multiline?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const caretRef = useRef<{ start: number; end: number } | null>(null);
   const pendingCaretRef = useRef<number | null>(null);
 
@@ -121,11 +122,17 @@ function ContentField({ value, variables, onChange }: { value: string; variables
     setMenuOpen(false);
   };
 
+  const baseStyle = { width: '100%', minWidth: 0, padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13, boxSizing: 'border-box' as const, color: '#1d2939' };
   return <Field name="内容">
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <input ref={inputRef} aria-label="内容" style={{ width: '100%', minWidth: 0, padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13, boxSizing: 'border-box', color: '#1d2939' }}
-        value={value} onChange={(e) => onChange(e.target.value)}
-        onSelect={rememberCaret} onKeyUp={rememberCaret} onMouseUp={rememberCaret} onBlur={rememberCaret} />
+    <div style={{ display: 'flex', gap: 6, alignItems: multiline ? 'flex-start' : 'center' }}>
+      {multiline
+        ? <textarea ref={inputRef as RefObject<HTMLTextAreaElement>} aria-label="内容" rows={2}
+            style={{ ...baseStyle, display: 'block', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.45 }}
+            value={value} onChange={(e) => onChange(e.target.value)}
+            onSelect={rememberCaret} onKeyUp={rememberCaret} onMouseUp={rememberCaret} onBlur={rememberCaret} />
+        : <input ref={inputRef as RefObject<HTMLInputElement>} aria-label="内容" style={baseStyle}
+            value={value} onChange={(e) => onChange(e.target.value)}
+            onSelect={rememberCaret} onKeyUp={rememberCaret} onMouseUp={rememberCaret} onBlur={rememberCaret} />}
       {variables.length > 0 && <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" title="插入变量" aria-label="插入变量" aria-expanded={menuOpen}
           style={iconBtnStyle} onClick={() => setMenuOpen((open) => !open)}>
@@ -193,7 +200,7 @@ export default function ElementPropsPanel({ el, variables = [], open, onToggle, 
 
               {el.type === 'qrcode' && (
                 <>
-                  <ContentField value={el.content} variables={variables} onChange={(content) => onChange({ content })} />
+                  <ContentField value={el.content} variables={variables} onChange={(content) => onChange({ content })} multiline />
                   <Field name="纠错等级"><Sel value={el.ecc} onChange={(v) => onChange({ ecc: v })} options={ECCS} /></Field>
                   <Field name="模块宽度 (点)"><Num value={el.cellWidth} onChange={(v) => onChange({ cellWidth: v })} min={1} max={10} /></Field>
                 </>

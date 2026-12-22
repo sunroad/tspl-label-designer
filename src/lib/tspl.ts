@@ -111,8 +111,9 @@ export function generateTSPL(label: LabelSettings, elements: LabelElement[]): st
         );
         break;
       case 'qrcode':
+        // TSPL 按行解析指令；换行写成 \[L] / \[R]，避免截断 QRCODE 行
         L.push(
-          `QRCODE ${dot(el.x)},${dot(el.y)},${el.ecc},${dot(el.cellWidth)},A,${el.rotation ?? 0},${el.model && el.mask ? `${el.model},${el.mask},` : ''}"${el.content}"`
+          `QRCODE ${dot(el.x)},${dot(el.y)},${el.ecc},${dot(el.cellWidth)},A,${el.rotation ?? 0},${el.model && el.mask ? `${el.model},${el.mask},` : ''}"${el.content.replace(/\r\n|\r|\n/g, (nl) => (nl === '\r' ? '\\[R]' : '\\[L]'))}"`
         );
         break;
       case 'line':

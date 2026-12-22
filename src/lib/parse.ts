@@ -90,7 +90,8 @@ export function parseTSPL(src: string, dpi: number = 203): ParseResult {
         break;
       case 'QRCODE': {
         const hasOptions = /^M[12]$/i.test(args[6] ?? '') && /^S[0-7]$/i.test(args[7] ?? '');
-        const content = args[hasOptions ? 8 : 6] ?? '';
+        // 还原 TSPL 换行转义 \[L] / \[R]
+        const content = (args[hasOptions ? 8 : 6] ?? '').replace(/\\\[L]/g, '\n').replace(/\\\[R]/g, '\r');
         const ecc = (args[2] ?? 'M').toUpperCase();
         const dynamic = hasOptions && /%[A-Za-z_][A-Za-z0-9_]*%/.test(content);
         elements.push({

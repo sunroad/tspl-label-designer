@@ -67,6 +67,20 @@ it('导入 ZPL 保留旋转、字体名，并把绝对字号反推为倍增', ()
   expect(warnings.some((w) => w.includes('^A0') && w.includes('TSS24.BF2'))).toBe(true);
 });
 
+it('二维码内容换行在 ZPL 导出导入和 TSPL 往返中保留', () => {
+  const qr: LabelElement = {
+    id: 'q', type: 'qrcode', x: 10, y: 10, ecc: 'M', cellWidth: 4,
+    rotation: 0, content: '第一行\n第二行',
+  };
+  const { code } = generateZPL(DEFAULT_LABEL, [qr]);
+  expect(code).toContain('^FH_^FDMM,A第一行_0A第二行^FS');
+  const { text } = importZPL(code, 203);
+  expect(text).toContain('QRCODE 10,10,M,4,A,0,M2,S7,"第一行\\[L]第二行"');
+  expect(parseTSPL(text).elements).toEqual([
+    expect.objectContaining({ type: 'qrcode', content: '第一行\n第二行' }),
+  ]);
+});
+
 it('自研导出再导入时字体与旋转可 round-trip', () => {
   const source: LabelElement[] = [
     { id: 'a', type: 'text', x: 10, y: 20, font: 'TSS24.BF2', xMult: 2, yMult: 3, rotation: 90, content: 'AB' },

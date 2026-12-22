@@ -43,18 +43,18 @@ function cleanFontName(value: string): string {
 }
 
 function cleanQrPayload(content: string): string {
-  return content.match(/^LA,(.+)$/i)?.[1]
-    ?? content.match(/^.{1,3},A,?(.+)$/i)?.[1]
-    ?? content.match(/^[^,]+,(.+)$/)?.[1]
+  return content.match(/^LA,([\s\S]+)$/i)?.[1]
+    ?? content.match(/^.{1,3},A,?([\s\S]+)$/i)?.[1]
+    ?? content.match(/^[^,]+,([\s\S]+)$/)?.[1]
     ?? content;
 }
 
-/** ^CI28 下明文 UTF-8；仅 ^ ~ _ 经 ^FH_ 转义，避免注入指令或误触发 hex。 */
+/** ^CI28 下明文 UTF-8；^ ~ _ 及换行经 ^FH_ 转义，避免注入指令或截断字段。 */
 function field(value: string): string {
-  if (!/[\^~_]/.test(value)) return `^FD${value}^FS`;
+  if (!/[\^~_\r\n]/.test(value)) return `^FD${value}^FS`;
   let escaped = '';
   for (const ch of value) {
-    if (ch === '^' || ch === '~' || ch === '_') {
+    if (ch === '^' || ch === '~' || ch === '_' || ch === '\r' || ch === '\n') {
       for (const byte of new TextEncoder().encode(ch)) {
         escaped += `_${byte.toString(16).padStart(2, '0').toUpperCase()}`;
       }
@@ -206,7 +206,7 @@ function fmtMult(value: number): string {
 }
 
 function q(value: string): string {
-  return `"${value.replace(/"/g, "'")}"`;
+  return `"${value.replace(/"/g, "'").replace(/\r\n|\r|\n/g, (nl) => (nl === '\r' ? '\\[R]' : '\\[L]'))}"`;
 }
 
 /** 自研分词：^A0/^A@/^B3 等把方向字母留在参数里，字段原文进 rawParams。 */

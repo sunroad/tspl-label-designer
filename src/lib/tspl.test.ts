@@ -3,6 +3,7 @@ import { mm2d } from './units';
 import { DEFAULT_LABEL } from '../defaults';
 import type { LabelElement } from '../types';
 import { generateTSPL, getBox } from './tspl';
+import { parseTSPL } from './parse';
 
 const qr: Extract<LabelElement, { type: 'qrcode' }> = {
   id: 'qr-test', type: 'qrcode', x: 36, y: 295,
@@ -17,6 +18,16 @@ it('二维码按真实模块数 × 模块宽度估算包围盒', () => {
 
 it('二维码模块宽度为 1 点时边长等于模块数', () => {
   expect(getBox({ ...qr, cellWidth: 1 })).toEqual({ w: 21, h: 21 });
+});
+
+it('二维码内容换行导出为 TSPL 转义并可还原', () => {
+  const multiline = { ...qr, content: '第一行\n第二行' };
+  const code = generateTSPL(DEFAULT_LABEL, [multiline]);
+  expect(code).toContain('QRCODE 36,295,H,5,A,0,"第一行\\[L]第二行"');
+  expect(code.split('\n').filter((line) => line.startsWith('QRCODE'))).toHaveLength(1);
+  expect(parseTSPL(code).elements).toEqual([
+    expect.objectContaining({ type: 'qrcode', content: '第一行\n第二行' }),
+  ]);
 });
 
 it('可读条码的包围盒包含下方文字，条纹高度仍按原值导出', () => {
