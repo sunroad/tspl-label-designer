@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, Undo2, Redo2, FilePlus2, FileInput, Columns3, PanelLeft, PanelRight, Square, RulerDimensionLine } from 'lucide-react';
+import { Menu, Undo2, Redo2, FilePlus2, FileInput, Columns3, PanelLeft, PanelRight, Square, RulerDimensionLine, Printer } from 'lucide-react';
 import type { LabelElement, LabelSettings, PrinterOffset } from './types';
 import { DEFAULT_ELEMENTS, DEFAULT_LABEL } from './defaults';
 import { generateTSPL, getBox } from './lib/tspl';
@@ -13,6 +13,7 @@ import LabelInfoPanel from './components/LabelInfoPanel';
 import ElementPropsPanel from './components/ElementPropsPanel';
 import AlignToolbar, { type AlignMode } from './components/AlignToolbar';
 import TsplModal from './components/TsplModal';
+import PrintModal from './components/PrintModal';
 import ImportModal from './components/ImportModal';
 import type { ImportFormat } from './lib/importFormat';
 import CalibrateModal from './components/CalibrateModal';
@@ -96,6 +97,7 @@ export default function App() {
   const [zoom, setZoom] = useState<number>(() => ppiToZoom(readScreenPpi()) || 4);
   const [showTSPL, setShowTSPL] = useState(false);
   const [showZPL, setShowZPL] = useState(false);
+  const [showPrint, setShowPrint] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showCalibrate, setShowCalibrate] = useState(false);
   const [labelInfoOpen, setLabelInfoOpen] = useState(true);
@@ -257,7 +259,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || showTSPL || showImport || showCalibrate) return;
+      if (event.defaultPrevented || event.isComposing || showTSPL || showImport || showCalibrate || showPrint) return;
       const target = event.target;
       if (target instanceof Element && target.closest('input, textarea, select, [contenteditable]')) return;
 
@@ -311,7 +313,7 @@ export default function App() {
       document.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', endNudge);
     };
-  }, [selectedIds, elements, label.dpi, history.past.length, history.future.length, showTSPL, showImport, showCalibrate]);
+  }, [selectedIds, elements, label.dpi, history.past.length, history.future.length, showTSPL, showImport, showCalibrate, showPrint]);
 
   const duplicateEl = (id: string) => {
     const src = elements.find((e) => e.id === id);
@@ -500,6 +502,7 @@ export default function App() {
       <button type="button" aria-label="导入打印机指令" style={iconBtnStyle} onClick={() => setShowImport(true)}><FileInput size={16} strokeWidth={1.8} /></button>
       <button type="button" aria-label="查看 / 复制 TSPL" style={languageButtonStyle} onClick={() => setShowTSPL(true)}><span aria-hidden="true">TSPL</span></button>
       <button type="button" aria-label="转换 / 导出 ZPL II" style={languageButtonStyle} onClick={() => setShowZPL(true)}><span aria-hidden="true">ZPL</span></button>
+      <button type="button" aria-label="蓝牙打印标签" title="蓝牙打印标签" style={iconBtnStyle} onClick={() => setShowPrint(true)}><Printer size={16} strokeWidth={1.8} /></button>
       <span className="toolbar-divider" />
       <button ref={viewButtonRef} type="button" aria-label={`选择视图，当前${viewLabel}`}
         aria-haspopup="menu" aria-expanded={viewMenuOpen} aria-controls={viewMenuOpen ? viewMenuId : undefined}
@@ -608,6 +611,7 @@ export default function App() {
       </div>
 
       {showTSPL && <TsplModal tsp={tsp} onApply={(t) => { applyTSP(t); setShowTSPL(false); }} onClose={() => setShowTSPL(false)} />}
+      {showPrint && <PrintModal tsp={generateTSPL(label, previewElements)} onClose={() => setShowPrint(false)} />}
       {showZPL && zpl && <TsplModal tsp={zpl.code} format="zpl" warnings={zpl.warnings} onClose={() => setShowZPL(false)} />}
       {showImport && (
         <ImportModal
