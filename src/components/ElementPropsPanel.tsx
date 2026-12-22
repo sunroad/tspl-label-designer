@@ -69,6 +69,9 @@ function FontPicker({ value, onChange }: { value: string; onChange: (font: strin
 function ContentField({ value, variables, onChange }: { value: string; variables: VariableDefinition[]; onChange: (value: string) => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const caretRef = useRef<{ start: number; end: number } | null>(null);
+  const pendingCaretRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -86,10 +89,43 @@ function ContentField({ value, variables, onChange }: { value: string; variables
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    const caret = pendingCaretRef.current;
+    pendingCaretRef.current = null;
+    const input = inputRef.current;
+    if (caret === null) {
+      // 内容被外部改写（切换元素、撤销等）后旧光标位置失效，回退到末尾插入
+      if (document.activeElement !== input) caretRef.current = null;
+      return;
+    }
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(caret, caret);
+  }, [value]);
+
+  const rememberCaret = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    caretRef.current = {
+      start: input.selectionStart ?? input.value.length,
+      end: input.selectionEnd ?? input.value.length,
+    };
+  };
+
+  const insertVariable = (token: string) => {
+    const { start: rawStart, end: rawEnd } = caretRef.current ?? { start: value.length, end: value.length };
+    const start = Math.min(Math.max(rawStart, 0), value.length);
+    const end = Math.min(Math.max(rawEnd, start), value.length);
+    pendingCaretRef.current = start + token.length;
+    onChange(value.slice(0, start) + token + value.slice(end));
+    setMenuOpen(false);
+  };
+
   return <Field name="内容">
     <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <input aria-label="内容" style={{ width: '100%', minWidth: 0, padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13, boxSizing: 'border-box', color: '#1d2939' }}
-        value={value} onChange={(e) => onChange(e.target.value)} />
+      <input ref={inputRef} aria-label="内容" style={{ width: '100%', minWidth: 0, padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13, boxSizing: 'border-box', color: '#1d2939' }}
+        value={value} onChange={(e) => onChange(e.target.value)}
+        onSelect={rememberCaret} onKeyUp={rememberCaret} onMouseUp={rememberCaret} onBlur={rememberCaret} />
       {variables.length > 0 && <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" title="插入变量" aria-label="插入变量" aria-expanded={menuOpen}
           style={iconBtnStyle} onClick={() => setMenuOpen((open) => !open)}>
@@ -101,7 +137,7 @@ function ContentField({ value, variables, onChange }: { value: string; variables
           {variables.map(({ token }) => <button key={token} type="button"
             style={{ display: 'block', width: '100%', padding: '6px 10px', textAlign: 'left', border: 0,
               background: 'transparent', color: '#1d2939', cursor: 'pointer', fontSize: 13 }}
-            onClick={() => { onChange(value + token); setMenuOpen(false); }}>{token}</button>)}
+            onClick={() => insertVariable(token)}>{token}</button>)}
         </div>}
       </div>}
     </div>
