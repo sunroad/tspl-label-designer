@@ -27,6 +27,14 @@ const ADD_ITEMS: { type: LabelElement['type']; label: string }[] = [
   { type: 'image', label: '图像' },
 ];
 
+/** 元素库拖拽到画布时使用的数据类型 */
+export const ELEMENT_DRAG_MIME = 'application/x-tspl-element';
+
+const ELEMENT_TYPES = new Set<string>([...ADD_ITEMS.map((item) => item.type), 'barcode2d']);
+
+export const isElementType = (value: string): value is LabelElement['type'] =>
+  ELEMENT_TYPES.has(value);
+
 const TYPE_LABEL: Record<LabelElement['type'], string> = {
   text: '文本', barcode: '条形码', qrcode: '二维码', barcode2d: '二维条码',
   line: '直线', box: '方框', ellipse: '椭圆', circle: '圆', arc: '圆弧',
@@ -61,10 +69,16 @@ export default function ElementLibrary({ elements, selectedIds, onSelect, onAdd 
           <div className="section-content" style={{ flex: 1, padding: 8 }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
             {ADD_ITEMS.map(({ type, label }) => (
-              <button key={type} type="button" className="element-add-button" aria-describedby={tip?.type === type ? 'element-add-tooltip' : undefined}
+              <button key={type} type="button" className="element-add-button" draggable
+                aria-describedby={tip?.type === type ? 'element-add-tooltip' : undefined}
                 style={gridBtnStyle} onPointerEnter={(event) => showTip(type, event.currentTarget)}
                 onPointerLeave={() => setTip(null)} onFocus={(event) => showTip(type, event.currentTarget)}
-                onBlur={() => setTip(null)} onClick={(event) => {
+                onBlur={() => setTip(null)} onDragStart={(event) => {
+                  event.dataTransfer.setData(ELEMENT_DRAG_MIME, type);
+                  event.dataTransfer.setData('text/plain', label);
+                  event.dataTransfer.effectAllowed = 'copy';
+                  setTip(null);
+                }} onClick={(event) => {
                   setTip(null);
                   onAdd(type);
                   if (event.detail > 0) event.currentTarget.blur();
@@ -109,7 +123,7 @@ export default function ElementLibrary({ elements, selectedIds, onSelect, onAdd 
       </div>
       {tip && createPortal(
         <div id="element-add-tooltip" role="tooltip" className="element-add-tooltip" style={{ top: tip.top, left: tip.left }}>
-          点击添加元素
+          点击添加，或拖到画布指定位置
         </div>, document.body)}
     </div>
   );

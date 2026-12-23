@@ -5,6 +5,7 @@ import { getBox } from '../lib/tspl';
 import { rotatedAabb, snapRect, unionRects, type Guide, type Rect } from '../lib/guides';
 
 import ElementRenderer from './ElementRenderer';
+import { ELEMENT_DRAG_MIME, isElementType } from './ElementLibrary';
 import Ruler from './Ruler';
 
 const elementBounds = (el: LabelElement, x: number, y: number, w: number, h: number): Rect =>
@@ -28,6 +29,7 @@ interface Props {
   onSelect: (ids: string[]) => void;
   onMove: (updates: MoveUpdate[]) => void;
   onMoveEnd: () => void;
+  onDropElement: (type: LabelElement['type'], center: { x: number; y: number }) => void;
 }
 
 /** 吸附阈值：约 6 屏幕像素对应的点(dot)数 */
@@ -44,7 +46,7 @@ function labelCanvasRect(label: LabelSettings): Rect {
 }
 
 export default function Canvas({
-  label, printerOffset, elements, selectedIds, zoom, rulerMode, onSelect, onMove, onMoveEnd, onZoomChange,
+  label, printerOffset, elements, selectedIds, zoom, rulerMode, onSelect, onMove, onMoveEnd, onZoomChange, onDropElement,
 }: Props) {
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const footerRef = React.useRef<HTMLDivElement>(null);
@@ -64,6 +66,7 @@ export default function Canvas({
   const dragRef = React.useRef<{ ids: string[]; origins: Map<string, { x: number; y: number }>; px: number; py: number; clickId: string | null; moved: boolean } | null>(null);
   const marqueeRef = React.useRef<{ pointerId: number; x: number; y: number; initial: string[] } | null>(null);
   const [marquee, setMarquee] = React.useState<Rect | null>(null);
+  const [dropActive, setDropActive] = React.useState(false);
 
   const canvasPoint = (e: React.PointerEvent<SVGSVGElement>) => {
     const bounds = e.currentTarget.getBoundingClientRect();
@@ -199,6 +202,37 @@ export default function Canvas({
   const offsetX = (label.printOffsetX + printerOffset.x) * zoom * 25.4 / label.dpi;
   const offsetY = (label.printOffsetY + printerOffset.y) * zoom * 25.4 / label.dpi;
   const R = 20; // 上下水平标尺厚度（px）：容纳刻度线 8 + 数字高 9
+  // 从元素库拖放：落点按画布坐标反算为点(dot)，由上层按元素中心定位并夹在标签内
+  const acceptsElementDrag = (event: React.DragEvent) =>
+    Array.from(event.dataTransfer.types).includes(ELEMENT_DRAG_MIME);
+  const dropHandlers = {
+    onDragOver: (event: React.DragEvent<SVGSVGElement>) => {
+      if (!acceptsElementDrag(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      setDropActive(true);
+    },
+    onDragLeave: (event: React.DragEvent<SVGSVGElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropActive(false);
+    },
+    onDrop: (event: React.DragEvent<SVGSVGElement>) => {
+      setDropActive(false);
+      if (!acceptsElementDrag(event)) return;
+      event.preventDefault();
+      const type = event.dataTransfer.getData(ELEMENT_DRAG_MIME);
+      if (!isElementType(type)) return;
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const x = mm2d((event.clientX - bounds.left - offsetX) / zoom, label.dpi);
+      const y = mm2d((event.clientY - bounds.top - offsetY) / zoom, label.dpi);
+      onDropElement(type, {
+        x: Math.max(0, Math.min(mm2d(label.width, label.dpi), x)),
+        y: Math.max(0, Math.min(mm2d(label.height, label.dpi), y)),
+      });
+    },
+  };
+  const svgDropStyle = dropActive
+    ? { outline: '2px solid #2563eb', outlineOffset: 2, cursor: 'copy' as const }
+    : undefined;
   const rulerUnit = rulerMode === 'dot' ? 'dot' as const : 'mm' as const;
   const guideLines = guides.length > 0 && (
     <g pointerEvents="none">
@@ -258,9 +292,9 @@ export default function Canvas({
               <div style={{ background: '#eef1f5' }} />
               <Ruler orientation="vertical" lengthMm={label.height} zoom={zoom} thickness={RV} unit={rulerUnit} dpi={label.dpi} />
               <svg width={W} height={H}
-                style={{ display: 'block', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)', touchAction: 'none' }}
+                style={{ display: 'block', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)', touchAction: 'none', ...svgDropStyle }}
                 onPointerDown={onCanvasDown} onPointerMove={onCanvasMove}
-                onPointerUp={onCanvasEnd} onPointerCancel={onCanvasEnd}>
+                onPointerUp={onCanvasEnd} onPointerCancel={onCanvasEnd} {...dropHandlers}>
                 {svgBody}
               </svg>
               <Ruler orientation="vertical" lengthMm={label.height} zoom={zoom} thickness={RV} unit={rulerUnit} dpi={label.dpi} flip />
@@ -270,9 +304,9 @@ export default function Canvas({
             </div>
           ) : (
             <svg width={W} height={H}
-              style={{ display: 'block', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)', touchAction: 'none' }}
+              style={{ display: 'block', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)', touchAction: 'none', ...svgDropStyle }}
               onPointerDown={onCanvasDown} onPointerMove={onCanvasMove}
-              onPointerUp={onCanvasEnd} onPointerCancel={onCanvasEnd}>
+              onPointerUp={onCanvasEnd} onPointerCancel={onCanvasEnd} {...dropHandlers}>
               {svgBody}
             </svg>
           )}

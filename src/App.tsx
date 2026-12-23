@@ -327,7 +327,7 @@ export default function App() {
     } });
   };
 
-  const addElement = (type: LabelElement['type']) => {
+  const addElement = (type: LabelElement['type'], center?: { x: number; y: number }) => {
     // 元素坐标/尺寸一律以「点(dot)」存储；这里把 mm 默认值按当前 DPI 折算成点
     const D = label.dpi;
     const d = (mm: number): number => mm2d(mm, D);
@@ -347,6 +347,12 @@ export default function App() {
       case 'reverse': el = { ...base, type, width: d(16), height: d(10), rotation: 0 }; break;
       case 'diagonal': el = { ...base, type, width: d(16), height: d(10), thickness: d(0.3), rotation: 0 }; break;
       case 'image': el = { ...base, type, fileName: 'LOGO.BMP', width: d(20), height: d(20), format: 'BMP', rotation: 0 }; break;
+    }
+    if (center) {
+      // 拖放到画布指定位置：以落点为元素中心，并整体夹在标签范围内
+      const box = getBox(el, D);
+      el.x = fmt(Math.min(Math.max(center.x - box.w / 2, 0), Math.max(0, d(label.width) - box.w)));
+      el.y = fmt(Math.min(Math.max(center.y - box.h / 2, 0), Math.max(0, d(label.height) - box.h)));
     }
     dispatch({ type: 'edit', change: (doc) => ({ ...doc, elements: [...doc.elements, el] }) });
     setSelectedIds([el.id]);
@@ -577,6 +583,7 @@ export default function App() {
             return changed ? { ...doc, elements: moved } : doc;
           } })}
           onMoveEnd={() => dispatch({ type: 'endDrag' })}
+          onDropElement={(type, center) => addElement(type, center)}
         />
         {/* 右栏 */}
         {rightOpen && (
