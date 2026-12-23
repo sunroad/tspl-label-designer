@@ -110,6 +110,7 @@ export default function App() {
   const [compactToolbar, setCompactToolbar] = useState(() => window.matchMedia('(max-width: 799px)').matches);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const mobileSettingsOverlayRef = useRef<HTMLDivElement>(null);
   const toolbarMenuRef = useRef<HTMLDetailsElement>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [viewMenuPosition, setViewMenuPosition] = useState({ top: 0, left: 0 });
@@ -226,13 +227,44 @@ export default function App() {
   }, [rulerMenuOpen]);
 
   useEffect(() => {
-    if (!mobileSettingsOpen) return;
+    if (!mobileSettingsOpen || !compactToolbar || !rightOpen) return;
+    const overlay = mobileSettingsOverlayRef.current;
+    if (!overlay) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobileSettingsOpen(false);
     };
+    // 弹窗打开期间锁住主页面滚动，并阻止滚动事件穿透到背后的画布
+    document.body.classList.add('mobile-settings-open');
+    let lastTouchY = 0;
+    const preventBackdropWheel = (event: WheelEvent) => {
+      if (!(event.target as Element | null)?.closest('.mobile-settings-body')) event.preventDefault();
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      lastTouchY = event.touches[0]?.clientY ?? 0;
+    };
+    const preventChainedTouch = (event: TouchEvent) => {
+      const target = event.target as Element | null;
+      const scroller = target?.closest('.mobile-settings-body') as HTMLElement | null;
+      if (!scroller) { event.preventDefault(); return; }
+      const touchY = event.touches[0]?.clientY ?? 0;
+      const deltaY = touchY - lastTouchY;
+      lastTouchY = touchY;
+      const atTop = scroller.scrollTop <= 0;
+      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      if ((deltaY > 0 && atTop) || (deltaY < 0 && atBottom)) event.preventDefault();
+    };
+    overlay.addEventListener('wheel', preventBackdropWheel, { passive: false });
+    overlay.addEventListener('touchstart', onTouchStart, { passive: true });
+    overlay.addEventListener('touchmove', preventChainedTouch, { passive: false });
     document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [mobileSettingsOpen]);
+    return () => {
+      document.body.classList.remove('mobile-settings-open');
+      overlay.removeEventListener('wheel', preventBackdropWheel);
+      overlay.removeEventListener('touchstart', onTouchStart);
+      overlay.removeEventListener('touchmove', preventChainedTouch);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileSettingsOpen, compactToolbar, rightOpen]);
 
   // 应用屏幕校准：反推的 PPI → 1:1 倍率，并持久化
   const applyCalibration = (ppi: number) => {
@@ -656,7 +688,7 @@ export default function App() {
       </div>
 
       {compactToolbar && rightOpen && mobileSettingsOpen && createPortal(
-        <div className="mobile-settings-overlay" onPointerDown={(event) => {
+        <div ref={mobileSettingsOverlayRef} className="mobile-settings-overlay" onPointerDown={(event) => {
           if (event.target === event.currentTarget) setMobileSettingsOpen(false);
         }}>
           <div className="mobile-settings-dialog" role="dialog" aria-modal="true" aria-labelledby={mobileSettingsTitleId}>
