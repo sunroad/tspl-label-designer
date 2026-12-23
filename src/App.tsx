@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, Undo2, Redo2, FilePlus2, FileInput, Columns3, PanelLeft, PanelRight, Square, RulerDimensionLine, Printer } from 'lucide-react';
+import { Menu, Undo2, Redo2, FilePlus2, FileInput, Columns3, PanelLeft, PanelRight, Square, RulerDimensionLine, Printer, Settings2, X } from 'lucide-react';
 import type { LabelElement, LabelSettings, PrinterOffset } from './types';
 import { DEFAULT_ELEMENTS, DEFAULT_LABEL } from './defaults';
 import { generateTSPL, getBox } from './lib/tspl';
@@ -8,6 +8,7 @@ import { generateZPL, importZPL } from './lib/zpl';
 import { parseTSPL } from './lib/parse';
 import { fmt, mm2d, ppiToZoom } from './lib/units';
 import ElementLibrary from './components/ElementLibrary';
+import MobileElementBar from './components/MobileElementBar';
 import Canvas from './components/Canvas';
 import LabelInfoPanel from './components/LabelInfoPanel';
 import ElementPropsPanel from './components/ElementPropsPanel';
@@ -108,12 +109,14 @@ export default function App() {
   const [rightOpen, setRightOpen] = useState(true);
   const [compactToolbar, setCompactToolbar] = useState(() => window.matchMedia('(max-width: 799px)').matches);
   const [toolbarOpen, setToolbarOpen] = useState(false);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
   const toolbarMenuRef = useRef<HTMLDetailsElement>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [viewMenuPosition, setViewMenuPosition] = useState({ top: 0, left: 0 });
   const viewButtonRef = useRef<HTMLButtonElement>(null);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const viewMenuId = useId();
+  const mobileSettingsTitleId = useId();
   const [rulerMode, setRulerMode] = useState<'off' | 'mm' | 'dot'>('mm');
   const [rulerMenuOpen, setRulerMenuOpen] = useState(false);
   const [rulerMenuPosition, setRulerMenuPosition] = useState({ top: 0, left: 0 });
@@ -156,7 +159,11 @@ export default function App() {
   }, []);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 799px)');
-    const update = () => { setCompactToolbar(media.matches); setToolbarOpen(false); };
+    const update = () => {
+      setCompactToolbar(media.matches);
+      setToolbarOpen(false);
+      if (!media.matches) setMobileSettingsOpen(false);
+    };
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
@@ -218,6 +225,14 @@ export default function App() {
     };
   }, [rulerMenuOpen]);
 
+  useEffect(() => {
+    if (!mobileSettingsOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileSettingsOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mobileSettingsOpen]);
 
   // 应用屏幕校准：反推的 PPI → 1:1 倍率，并持久化
   const applyCalibration = (ppi: number) => {
@@ -518,6 +533,39 @@ export default function App() {
     </div>
   );
 
+  const settingsPanel = (
+    <>
+      <LabelInfoPanel
+        label={label}
+        printerOffset={printerOffset}
+        open={labelInfoOpen}
+        printerOpen={printerSettingsOpen}
+        onToggle={() => setLabelInfoOpen((o) => !o)}
+        onPrinterToggle={() => setPrinterSettingsOpen((o) => !o)}
+        onChange={(patch) => dispatch({ type: 'edit', change: (doc) => ({ ...doc, label: { ...doc.label, ...patch } }) })}
+        onPrinterOffsetChange={(patch) => setPrinterOffset((offset) => ({ ...offset, ...patch }))}
+      />
+      <VariablePanel variables={variables} open={variablesOpen} onToggle={() => setVariablesOpen((o) => !o)}
+        onChange={(next, renames) => dispatch({ type: 'edit', change: (doc) => ({ ...doc, variables: next,
+          elements: renames?.length ? doc.elements.map((el) => {
+            if (!('content' in el)) return el;
+            const content = renameTokens(el.content, renames);
+            return content === el.content ? el : { ...el, content };
+          }) : doc.elements,
+        }) })} />
+      <ElementPropsPanel
+        el={selEl}
+        variables={variables}
+        selectedCount={selectedIds.length}
+        open={elPropsOpen}
+        onToggle={() => setElPropsOpen((o) => !o)}
+        onChange={(patch) => selEl && updateEl(selEl.id, patch)}
+        onDuplicate={() => selEl && duplicateEl(selEl.id)}
+        onDelete={removeSelected}
+      />
+    </>
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f5f6f8', color: '#1d2939' }}>
       {/* 顶栏 */}
@@ -553,15 +601,22 @@ export default function App() {
         </div>, document.body)}
       </div>
 
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        {leftOpen && (
+      <div style={{ display: 'flex', flexDirection: compactToolbar ? 'column' : 'row', flex: 1, overflow: 'hidden' }}>
+        {leftOpen && (compactToolbar ? (
+          <MobileElementBar
+            elements={elements}
+            selectedIds={selectedIds}
+            onSelect={setSelectedIds}
+            onAdd={addElement}
+          />
+        ) : (
           <ElementLibrary
             elements={elements}
             selectedIds={selectedIds}
             onSelect={setSelectedIds}
             onAdd={addElement}
           />
-        )}
+        ))}
         <Canvas
           label={label}
           printerOffset={printerOffset}
@@ -585,40 +640,35 @@ export default function App() {
           onMoveEnd={() => dispatch({ type: 'endDrag' })}
           onDropElement={(type, center) => addElement(type, center)}
         />
-        {/* 右栏 */}
-        {rightOpen && (
+        {/* 右栏：移动端替换为底部设置按钮 + 对话框 */}
+        {rightOpen && !compactToolbar && (
           <div style={{ width: 280, background: '#fff', borderLeft: '1px solid #e4e7ec', padding: 14, overflowY: 'auto' }}>
-            <LabelInfoPanel
-              label={label}
-              printerOffset={printerOffset}
-              open={labelInfoOpen}
-              printerOpen={printerSettingsOpen}
-              onToggle={() => setLabelInfoOpen((o) => !o)}
-              onPrinterToggle={() => setPrinterSettingsOpen((o) => !o)}
-              onChange={(patch) => dispatch({ type: 'edit', change: (doc) => ({ ...doc, label: { ...doc.label, ...patch } }) })}
-              onPrinterOffsetChange={(patch) => setPrinterOffset((offset) => ({ ...offset, ...patch }))}
-            />
-            <VariablePanel variables={variables} open={variablesOpen} onToggle={() => setVariablesOpen((o) => !o)}
-              onChange={(next, renames) => dispatch({ type: 'edit', change: (doc) => ({ ...doc, variables: next,
-                elements: renames?.length ? doc.elements.map((el) => {
-                  if (!('content' in el)) return el;
-                  const content = renameTokens(el.content, renames);
-                  return content === el.content ? el : { ...el, content };
-                }) : doc.elements,
-              }) })} />
-            <ElementPropsPanel
-              el={selEl}
-              variables={variables}
-              selectedCount={selectedIds.length}
-              open={elPropsOpen}
-              onToggle={() => setElPropsOpen((o) => !o)}
-              onChange={(patch) => selEl && updateEl(selEl.id, patch)}
-              onDuplicate={() => selEl && duplicateEl(selEl.id)}
-              onDelete={removeSelected}
-            />
+            {settingsPanel}
+          </div>
+        )}
+        {rightOpen && compactToolbar && (
+          <div className="mobile-settings-bar">
+            <button type="button" className="mobile-settings-trigger" onClick={() => setMobileSettingsOpen(true)}>
+              <Settings2 size={18} strokeWidth={1.8} />标签与属性设置
+            </button>
           </div>
         )}
       </div>
+
+      {compactToolbar && rightOpen && mobileSettingsOpen && createPortal(
+        <div className="mobile-settings-overlay" onPointerDown={(event) => {
+          if (event.target === event.currentTarget) setMobileSettingsOpen(false);
+        }}>
+          <div className="mobile-settings-dialog" role="dialog" aria-modal="true" aria-labelledby={mobileSettingsTitleId}>
+            <div className="mobile-settings-header">
+              <h2 id={mobileSettingsTitleId}>标签与属性设置</h2>
+              <button type="button" className="mobile-settings-close" aria-label="关闭设置" onClick={() => setMobileSettingsOpen(false)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="mobile-settings-body">{settingsPanel}</div>
+          </div>
+        </div>, document.body)}
 
       {showTSPL && <TsplModal tsp={tsp} onApply={(t) => { applyTSP(t); setShowTSPL(false); }} onClose={() => setShowTSPL(false)} />}
       {showPrint && <PrintModal tsp={generateTSPL(label, previewElements)} onClose={() => setShowPrint(false)} />}

@@ -11,7 +11,7 @@ interface Props {
   onAdd: (type: LabelElement['type']) => void;
 }
 
-const ADD_ITEMS: { type: LabelElement['type']; label: string }[] = [
+export const ADD_ITEMS: { type: LabelElement['type']; label: string }[] = [
   { type: 'text', label: '文本' },
   { type: 'barcode', label: '条形码' },
   { type: 'qrcode', label: '二维码' },
@@ -35,7 +35,7 @@ const ELEMENT_TYPES = new Set<string>([...ADD_ITEMS.map((item) => item.type), 'b
 export const isElementType = (value: string): value is LabelElement['type'] =>
   ELEMENT_TYPES.has(value);
 
-const TYPE_LABEL: Record<LabelElement['type'], string> = {
+export const TYPE_LABEL: Record<LabelElement['type'], string> = {
   text: '文本', barcode: '条形码', qrcode: '二维码', barcode2d: '二维条码',
   line: '直线', box: '方框', ellipse: '椭圆', circle: '圆', arc: '圆弧',
   block: '填充块', reverse: '反白区', diagonal: '反斜线', image: '图像',
