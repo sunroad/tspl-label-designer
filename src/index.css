@@ -56,6 +56,10 @@ body {
   font-weight: 600;
 }
 
+.variable-table td.variable-preview {
+  white-space: pre-wrap;
+}
+
 .variable-table tbody tr[tabindex] {
   cursor: pointer;
 }

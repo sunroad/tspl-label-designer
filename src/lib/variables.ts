@@ -5,7 +5,7 @@ export interface VariableDefinition {
   preview: string;
 }
 
-export const VARIABLE_TOKEN = /^([!#$%&*+./:;=?@^|~-]{1,4})[A-Za-z_][A-Za-z0-9_]*\1$/;
+export const VARIABLE_TOKEN = /^(?:([!#$%&*+./:;=?@^|~-]{1,4})[A-Za-z_][A-Za-z0-9_]*\1|\{\{[A-Za-z_][A-Za-z0-9_]*\}\})$/;
 const STORAGE_KEY = 'tspl:variables';
 
 export function loadVariables(): VariableDefinition[] {
@@ -32,7 +32,7 @@ export function saveVariables(variables: VariableDefinition[]): void {
 export function appendMissingVariables(elements: LabelElement[], variables: VariableDefinition[]): VariableDefinition[] {
   const seen = new Set(variables.map(({ token }) => token));
   const added: VariableDefinition[] = [];
-  const tokens = /([!#$%&*+./:;=?@^|~-]{1,4})[A-Za-z_][A-Za-z0-9_]*\1/g;
+  const tokens = /([!#$%&*+./:;=?@^|~-]{1,4})[A-Za-z_][A-Za-z0-9_]*\1|\{\{[A-Za-z_][A-Za-z0-9_]*\}\}/g;
   for (const el of elements) {
     if (!('content' in el)) continue;
     for (const match of el.content.matchAll(tokens)) {
@@ -64,7 +64,12 @@ export function renameTokens(content: string, renames: [string, string][]): stri
   return replaceTokens(content, renames);
 }
 
-/** 解析批量编辑文本：每行“变量=预览值”，空行忽略。 */
+/** 生成批量编辑文本：每行“变量=预览值”；预览值中的换行写作 \n、反斜杠写作 \\，保证每条变量仍占一行。 */
+export function formatVariablesText(variables: VariableDefinition[]): string {
+  return variables.map(({ token, preview }) => `${token}=${preview.replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n')}`).join('\n');
+}
+
+/** 解析批量编辑文本：每行“变量=预览值”，空行忽略；预览值中的 \n 还原为换行、\\ 还原为反斜杠。 */
 export function parseVariablesText(text: string): { variables: VariableDefinition[]; error: string | null } {
   const variables: VariableDefinition[] = [];
   const seen = new Set<string>();
@@ -75,11 +80,12 @@ export function parseVariablesText(text: string): { variables: VariableDefinitio
     const separator = line.indexOf('=');
     if (separator < 0) return { variables: [], error: `第 ${index + 1} 行缺少 “=”，格式应为 变量=预览值` };
     const token = line.slice(0, separator).trim();
-    const preview = line.slice(separator + 1).trim();
+    // 还原 \n 与 \\；其余反斜杠保持原样
+    const preview = line.slice(separator + 1).trim().replace(/\\([\\n])/g, (_, ch: string) => (ch === 'n' ? '\n' : '\\'));
     if (!VARIABLE_TOKEN.test(token)) {
-      return { variables: [], error: `第 ${index + 1} 行变量格式无效：${token}（如 %name%、##name##）` };
+      return { variables: [], error: `第 ${index + 1} 行变量格式无效：${token}（如 %name%、##name##、{{name}}）` };
     }
-    if (!preview) return { variables: [], error: `第 ${index + 1} 行预览值不能为空` };
+    if (!preview.trim()) return { variables: [], error: `第 ${index + 1} 行预览值不能为空` };
     if (seen.has(token)) return { variables: [], error: `第 ${index + 1} 行变量重复：${token}` };
     seen.add(token);
     variables.push({ token, preview });

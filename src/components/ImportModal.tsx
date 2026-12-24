@@ -134,7 +134,7 @@ export default function ImportModal({ targetDpi, onImport, onClose }: Props) {
               <p>{format === 'zpl'
                 ? '标签宽长从 ZPL 指令的 ^PW / ^LL 读取，按所选打印头 DPI 换算；元素点坐标保持原值。ZPL II 自研映射：保留 ^A/^A@ 字体名、N/R/I/B 旋转，并把字符宽高点值反推为 TSPL xMult/yMult；条码/二维码/方框等尽量还原。'
                 : format === 'tsc'
-                  ? 'TSPL 指令不包含 DPI；按所选打印头 DPI 预览，元素点坐标保持原值。支持导入：SIZE / GAP / SPEED / DENSITY / DIRECTION / PRINT / TEXT / BARCODE / QRCODE / BAR / BOX / ELLIPSE / CIRCLE / ARC / BLOCK / REVERSE / DIAGONAL / PUTBMP / PUTPCX / PDF417 / DMATRIX / AZTEC / MAXICODE。位置与尺寸均按「点(dot)」原样存储，与 TSPL 指令数值 1:1；仅 SIZE/GAP 使用 mm。内容中的变量占位符（如 %name%、##name##）会自动加入变量管理，预览值默认 0；已有变量的预览值不变。其余指令会提示跳过。'
+                  ? 'TSPL 指令不包含 DPI；按所选打印头 DPI 预览，元素点坐标保持原值。支持导入：SIZE / GAP / SPEED / DENSITY / DIRECTION / PRINT / TEXT / BARCODE / QRCODE / BAR / BOX / ELLIPSE / CIRCLE / ARC / BLOCK / REVERSE / DIAGONAL / PUTBMP / PUTPCX / PDF417 / DMATRIX / AZTEC / MAXICODE。位置与尺寸均按「点(dot)」原样存储，与 TSPL 指令数值 1:1；仅 SIZE/GAP 使用 mm。内容中的变量占位符（如 %name%、##name##、{{name}}）会自动加入变量管理，预览值默认 0；已有变量的预览值不变。其余指令会提示跳过。'
                   : '按所选打印头 DPI 预览；元素点坐标保持原值。支持粘贴 ZPL II 或 TSPL 指令。'}</p>
             </details>
           </div>

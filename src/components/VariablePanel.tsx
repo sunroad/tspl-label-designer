@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ListChecks, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { VariableDefinition } from '../lib/variables';
-import { diffVariables, parseVariablesText, VARIABLE_TOKEN } from '../lib/variables';
+import { diffVariables, formatVariablesText, parseVariablesText, VARIABLE_TOKEN } from '../lib/variables';
 import { btnPrimaryStyle, btnStyle, fieldLabelStyle, iconBtnStyle, inputStyle, SectionHeader } from './ui';
 
 interface Props {
@@ -63,18 +63,18 @@ export default function VariablePanel({ variables, open, onToggle, onChange }: P
   const openBatch = () => {
     reset();
     setBatch(true);
-    setBatchText(variables.map(({ token, preview }) => `${token}=${preview}`).join('\n'));
+    setBatchText(formatVariablesText(variables));
     showDialog();
   };
   const save = (event: FormEvent) => {
     event.preventDefault();
     const name = token.trim();
-    if (!VARIABLE_TOKEN.test(name)) { setError('格式须为 包围符号+name+相同包围符号（如 %name%、##name##、#%name#%；名称以字母或下划线开头）'); return; }
+    if (!VARIABLE_TOKEN.test(name)) { setError('格式须为 包围符号+name+相同包围符号，或 {{name}}（如 %name%、##name##、#%name#%、{{name}}；名称以字母或下划线开头）'); return; }
     if (!preview.trim()) { setError('请输入预览值'); return; }
     if (variables.some((item) => item.token === name && item.token !== editing)) {
       setError('变量已存在'); return;
     }
-    const value = { token: name, preview };
+    const value = { token: name, preview: preview.replace(/\r\n?/g, '\n') };
     onChange(editing === null ? [...variables, value] : variables.map((item) => item.token === editing ? value : item),
       editing !== null && editing !== name ? [[editing, name]] : undefined);
     if (editing !== null) setSelectedToken(name);
@@ -129,7 +129,7 @@ export default function VariablePanel({ variables, open, onToggle, onChange }: P
               }}>
               <td>{index + 1}</td>
               <td>{item.token}</td>
-              <td>{item.preview}</td>
+              <td className="variable-preview">{item.preview}</td>
             </tr>)}
             {variables.length === 0 && <tr><td colSpan={3} style={{ padding: '12px 2px', color: '#667085', textAlign: 'center' }}>暂无变量</td></tr>}
           </tbody>
@@ -144,20 +144,22 @@ export default function VariablePanel({ variables, open, onToggle, onChange }: P
           <label style={fieldLabelStyle} htmlFor="variable-batch">每行一个“变量=预览值”</label>
           <textarea id="variable-batch" spellCheck={false} value={batchText}
             onChange={(e) => { setBatchText(e.target.value); setError(''); }}
-            placeholder={'%name%=张三\n##batch##=20261222'}
+            placeholder={'%name%=张三\n%addr%=第一行\\n第二行'}
             style={{ ...inputStyle, minHeight: 200, fontFamily: 'monospace', resize: 'vertical' }} />
-          <div style={{ color: '#667085', fontSize: 12, marginTop: 5 }}>空行忽略；同名变量更新预览值，删除行即删除变量；变量改名且保留原预览值时，会同步替换画布中的占位符。</div>
+          <div style={{ color: '#667085', fontSize: 12, marginTop: 5 }}>空行忽略；预览值中的换行写作 \n、反斜杠写作 \\；同名变量更新预览值，删除行即删除变量；变量改名且保留原预览值时，会同步替换画布中的占位符。</div>
           {error && <div role="alert" style={{ color: '#b42318', fontSize: 12, marginTop: 6 }}>{error}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <button type="button" style={btnStyle} onClick={() => dialogRef.current?.close()}>取消</button>
             <button type="submit" style={btnPrimaryStyle}>应用</button>
           </div>
         </form> : <form onSubmit={save} style={{ padding: 20 }}>
-          <label style={fieldLabelStyle} htmlFor="variable-token">变量格式（两侧使用相同符号）</label>
-          <input id="variable-token" style={inputStyle} value={token} onChange={(e) => { setToken(e.target.value); setError(''); }} placeholder="%name% / ##name## / #%name#%" required />
-          <div style={{ color: '#667085', fontSize: 12, marginTop: 5 }}>例如 %name%、##name##、#%name#%；名称以字母或下划线开头。</div>
-          <label style={{ ...fieldLabelStyle, marginTop: 12 }} htmlFor="variable-preview">预览值（必填）</label>
-          <input id="variable-preview" style={inputStyle} value={preview} onChange={(e) => { setPreview(e.target.value); setError(''); }} placeholder="画布上显示的示例数据" required />
+          <label style={fieldLabelStyle} htmlFor="variable-token">变量格式（两侧相同符号或双花括号）</label>
+          <input id="variable-token" style={inputStyle} value={token} onChange={(e) => { setToken(e.target.value); setError(''); }} placeholder="%name% / ##name## / #%name#% / {{name}}" required />
+          <div style={{ color: '#667085', fontSize: 12, marginTop: 5 }}>例如 %name%、##name##、#%name#%、{'{{name}}'}；名称以字母或下划线开头。</div>
+          <label style={{ ...fieldLabelStyle, marginTop: 12 }} htmlFor="variable-preview">预览值（必填，支持换行）</label>
+          <textarea id="variable-preview" rows={3} value={preview} onChange={(e) => { setPreview(e.target.value); setError(''); }}
+            placeholder="画布上显示的示例数据，可多行输入" required
+            style={{ ...inputStyle, minHeight: 72, resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.45 }} />
           {error && <div role="alert" style={{ color: '#b42318', fontSize: 12, marginTop: 6 }}>{error}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
             <button type="button" style={btnStyle} onClick={() => dialogRef.current?.close()}>取消</button>
