@@ -3,7 +3,11 @@ import type { RefObject } from 'react';
 import { Plus } from 'lucide-react';
 import type { LabelElement, Barcode2dElement, ImageElement } from '../types';
 import { Field, Num, Sel, SectionHeader, btnStyle, iconBtnStyle } from './ui';
-import { BARCODE_TYPES, BARCODE2D_TYPES, ECCS, FONTS, IMAGE_FORMATS, ROTATIONS, loadCustomFonts, addCustomFont } from '../lib/fonts';
+import { BARCODE_TYPES, BARCODE2D_TYPES, ECCS, FONTS, ROTATIONS, loadCustomFonts, addCustomFont } from '../lib/fonts';
+import {
+  bitmapWidthBytes, hexToBitmapBytes, importBitmapImage, rasterizeBitmapSource,
+  resizeBitmapHeight, resizeBitmapWidth, sanitizeBitmapHex,
+} from '../lib/bitmap';
 import type { VariableDefinition } from '../lib/variables';
 
 interface Props {
@@ -22,6 +26,126 @@ const TYPE_LABEL: Record<LabelElement['type'], string> = {
   line: '直线', box: '方框', ellipse: '椭圆', circle: '圆', arc: '圆弧',
   block: '填充块', reverse: '反白区', diagonal: '反斜线', image: '图像',
 };
+
+const IMAGE_FORMAT_OPTIONS = [
+  { value: 'BMP', label: 'BMP · PUTBMP（打印机内存文件）' },
+  { value: 'PCX', label: 'PCX · PUTPCX（打印机内存文件）' },
+  { value: 'BITMAP', label: 'BITMAP · 随标签发送原始点阵' },
+];
+
+/** 图像元素 BITMAP 格式：本地图片转 1 位点阵、保留原图供改尺寸重生成、十六进制编辑 */
+function BitmapFields({ el, onChange }: { el: ImageElement; onChange: (patch: Partial<LabelElement>) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const requestRef = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const widthBytes = bitmapWidthBytes(el.width);
+  const width = widthBytes * 8;
+  const height = Math.max(1, Math.round(el.height));
+  const required = widthBytes * height;
+  const hex = sanitizeBitmapHex(el.bitmapData);
+  const actual = hexToBitmapBytes(hex).length;
+
+  // 有原图时按原图重新生成点阵；无原图（如导入的 BITMAP）只能保留现有点阵并补 0 / 截断
+  const applySize = (nextWidth: number, nextHeight: number) => {
+    const source = el.bitmapSource;
+    if (!source) {
+      onChange({ width: nextWidth, height: nextHeight });
+      return;
+    }
+    const request = ++requestRef.current;
+    onChange({ width: nextWidth, height: nextHeight });
+    setBusy(true);
+    setError('');
+    rasterizeBitmapSource(source, nextWidth, nextHeight).then((bitmapData) => {
+      if (request === requestRef.current) onChange({ bitmapData });
+    }).catch((err) => {
+      if (request === requestRef.current) setError(err instanceof Error ? err.message : '点阵生成失败');
+    }).finally(() => {
+      if (request === requestRef.current) setBusy(false);
+    });
+  };
+
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return;
+    const request = ++requestRef.current;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await importBitmapImage(file, width, height);
+      if (request !== requestRef.current) return;
+      onChange({ width: result.width, height: result.height, bitmapData: result.bitmapData, bitmapSource: result.source });
+    } catch (err) {
+      if (request === requestRef.current) setError(err instanceof Error ? err.message : '图片处理失败');
+    } finally {
+      if (request === requestRef.current) setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Field name="宽 (字节，1 字节 = 8 点)">
+        <Num value={widthBytes} step={1} min={1} onChange={(v) => {
+          if (el.bitmapSource) {
+            const next = resizeBitmapWidth(v, width, height);
+            applySize(next.width, next.height);
+          } else {
+            onChange({ width: Math.max(1, Math.round(v)) * 8 });
+          }
+        }} />
+      </Field>
+      <Field name="高 (点)">
+        <Num value={height} step={1} min={1} onChange={(v) => {
+          if (el.bitmapSource) {
+            const next = resizeBitmapHeight(v, width, height);
+            applySize(next.width, next.height);
+          } else {
+            onChange({ height: Math.max(1, Math.round(v)) });
+          }
+        }} />
+      </Field>
+      <Field name="叠印模式">
+        <Sel value={el.bitmapMode ?? 0} options={[
+          { value: 0, label: '0 · 覆盖 (OVERWRITE)' },
+          { value: 1, label: '1 · 叠加 (OR)' },
+          { value: 2, label: '2 · 异或 (XOR)' },
+        ]} onChange={(v) => {
+          const mode = Number(v);
+          onChange({ bitmapMode: mode === 1 || mode === 2 ? mode : 0 });
+        }} />
+      </Field>
+      <Field name="点阵数据">
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>
+          <button type="button" disabled={busy} style={{ ...btnStyle, fontSize: 12, padding: '4px 10px' }}
+            onClick={() => fileRef.current?.click()}>{busy ? '处理中…' : '选择图片…'}</button>
+          {el.bitmapSource && (
+            <button type="button" disabled={busy} style={{ ...btnStyle, fontSize: 12, padding: '4px 10px' }}
+              onClick={() => applySize(width, height)}>重新生成</button>
+          )}
+          <span style={{ fontSize: 11, color: '#667085' }}>
+            {el.bitmapSource ? '改宽高会保持比例并从原图重新生成' : '按当前宽高等比缩放，转为 1 位黑白点阵'}
+          </span>
+          <input ref={fileRef} type="file" accept="image/*" aria-label="选择图片生成点阵" style={{ display: 'none' }}
+            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void pickFile(file); }} />
+        </div>
+        <textarea aria-label="点阵数据（十六进制）" spellCheck={false} value={hex}
+          onChange={(e) => onChange({ bitmapData: sanitizeBitmapHex(e.target.value) })}
+          placeholder="十六进制原始点阵数据：逐行排列，每字节 MSB 为最左点，0=黑点、1=白点"
+          style={{ width: '100%', height: 72, padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 11, fontFamily: 'monospace', boxSizing: 'border-box', color: '#1d2939', resize: 'vertical' }} />
+        <div style={{ fontSize: 11, color: actual === required ? '#067647' : '#b54708', marginTop: 4, lineHeight: 1.5 }}>
+          {widthBytes} 字节（{width} 点）× {height} 行 = {required} 字节
+          {actual === required ? ' ✓' : `（当前 ${actual} 字节，导出时自动补白 FF / 截断）`}
+        </div>
+        <div style={{ fontSize: 11, color: '#667085', marginTop: 4, lineHeight: 1.5 }}>
+          {el.bitmapSource
+            ? '已保留原图副本：修改宽/高会保持比例并从原图重新生成点阵。'
+            : '未保留原图：修改宽/高只对现有点阵补白 FF / 截断；重新选择图片可按新尺寸生成。'}
+        </div>
+        {error && <div role="alert" style={{ fontSize: 11, color: '#b42318', marginTop: 4 }}>{error}</div>}
+      </Field>
+    </>
+  );
+}
 
 /** 字体选择器：内置 + 自定义字体下拉，末尾提供「+ 添加自定义字体」入口 */
 function FontPicker({ value, onChange }: { value: string; onChange: (font: string) => void }) {
@@ -282,12 +406,14 @@ export default function ElementPropsPanel({ el, variables = [], open, onToggle, 
 
               {el.type === 'image' && (
                 <>
-                  <Field name="文件名">
-                    <input style={{ width: '100%', padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13, boxSizing: 'border-box', color: '#1d2939' }}
-                      value={el.fileName} onChange={(e) => onChange({ fileName: e.target.value })} />
-                  </Field>
+                  {el.format !== 'BITMAP' && (
+                    <Field name="文件名">
+                      <input style={{ width: '100%', padding: '5px 8px', borderRadius: 6, border: '1px solid #d0d5dd', fontSize: 13, boxSizing: 'border-box', color: '#1d2939' }}
+                        value={el.fileName} onChange={(e) => onChange({ fileName: e.target.value })} />
+                    </Field>
+                  )}
                   <Field name="格式">
-                    <Sel value={el.format} options={IMAGE_FORMATS}
+                    <Sel value={el.format} options={IMAGE_FORMAT_OPTIONS}
                       onChange={(format) => onChange({ format: format as ImageElement['format'] })} />
                   </Field>
                   {el.format === 'BMP' && (
@@ -296,6 +422,7 @@ export default function ElementPropsPanel({ el, variables = [], open, onToggle, 
                       <Field name="高 (点)"><Num value={el.height} onChange={(v) => onChange({ height: v })} step={0.5} /></Field>
                     </>
                   )}
+                  {el.format === 'BITMAP' && <BitmapFields key={el.id} el={el} onChange={onChange} />}
                 </>
               )}
 

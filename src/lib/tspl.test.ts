@@ -62,6 +62,40 @@ it('TSS/TST 16 与 24 点阵按全角 2 单元、半角 1 单元计算宽高', (
   expect(getBox(text('TST24.BF2', 'A中'))).toEqual({ w: 12 + 24, h: 24 });
 });
 
+it('BITMAP 按宽字节数导出十六进制点阵，并可由导入还原', () => {
+  const image: Extract<LabelElement, { type: 'image' }> = {
+    id: 'img', type: 'image', x: 20, y: 20, fileName: '', width: 160, height: 80,
+    format: 'BITMAP', rotation: 0, bitmapMode: 1,
+    bitmapData: 'FF00',
+  };
+  expect(getBox(image)).toEqual({ w: 160, h: 80 });
+  const code = generateTSPL(DEFAULT_LABEL, [image]);
+  // 宽 160 点 = 20 字节；20 字节 × 80 行 = 1600 字节；不足补 00
+  const line = code.split('\n').find((l) => l.startsWith('BITMAP '))!;
+  expect(line.startsWith('BITMAP 20,20,20,80,1,FF00')).toBe(true);
+  expect(line.slice('BITMAP 20,20,20,80,1,'.length)).toHaveLength(20 * 80 * 2);
+
+  const parsed = parseTSPL(code);
+  expect(parsed.errors.filter((e) => e.includes('BITMAP'))).toEqual([]);
+  expect(parsed.elements).toEqual([
+    expect.objectContaining({
+      type: 'image', x: 20, y: 20, width: 160, height: 80,
+      format: 'BITMAP', bitmapMode: 1,
+      bitmapData: line.slice('BITMAP 20,20,20,80,1,'.length),
+    }),
+  ]);
+});
+
+it('BITMAP 宽度非 8 的倍数时向上对齐到整字节', () => {
+  const image: Extract<LabelElement, { type: 'image' }> = {
+    id: 'img', type: 'image', x: 0, y: 0, fileName: '', width: 20, height: 4,
+    format: 'BITMAP', rotation: 0, bitmapData: 'AA',
+  };
+  expect(getBox(image)).toEqual({ w: 24, h: 4 });
+  const code = generateTSPL(DEFAULT_LABEL, [image]);
+  expect(code).toContain(`BITMAP 0,0,3,4,0,AA${'FF'.repeat(11)}`);
+});
+
 it('可读条码的包围盒包含下方文字，条纹高度仍按原值导出', () => {
   const barcode: Extract<LabelElement, { type: 'barcode' }> = {
     id: 'barcode-test', type: 'barcode', x: 10, y: 20, codeType: '128',

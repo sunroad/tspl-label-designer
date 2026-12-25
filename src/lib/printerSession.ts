@@ -29,6 +29,8 @@ export interface AuthorizedPrinter {
 export interface PrinterSnapshot {
   unavailable: string | null;
   phase: PrintPhase;
+  /** phase 为 connecting 时：true 表示后台自动重连/恢复，用户可随时点击重新连接将其打断 */
+  autoConnecting: boolean;
   connected: boolean;
   deviceName: string;
   serviceInfo: string;
@@ -91,6 +93,7 @@ function clearRememberedPrinter(): void {
 let state: PrinterSnapshot = {
   unavailable: null,
   phase: 'idle',
+  autoConnecting: false,
   connected: false,
   deviceName: '',
   serviceInfo: '',
@@ -132,6 +135,8 @@ let session = 0;
 let reconnectTimer = 0;
 let restoring = false;
 let gestureRetryArmed = false;
+/** 当前会话正在连接/使用的设备；旧会话收尾时若该设备已被新会话接管，不断开共享的 GATT 连接 */
+let currentDevice: BtDevice | null = null;
 
 function clearReconnectTimer(): void {
   if (reconnectTimer) {
@@ -160,6 +165,7 @@ function disconnectActive(): void {
 }
 
 function markConnected(connection: PrinterConnection, status: string): void {
+  currentDevice = connection.device;
   const remembered = writeRememberedPrinter(connection.device);
   patch({
     connected: true,
@@ -168,6 +174,7 @@ function markConnected(connection: PrinterConnection, status: string): void {
     connectedDeviceId: connection.device.id,
     serviceInfo: `服务 ${connection.serviceUuid} · 特征 ${connection.characteristic.uuid}`,
     phase: 'idle',
+    autoConnecting: false,
     error: '',
     status,
     progress: null,
@@ -202,6 +209,7 @@ async function handleUnexpectedDisconnect(device: BtDevice, token: number): Prom
     progress: null,
     error: '',
     phase: 'connecting',
+    autoConnecting: true,
     status: '打印机连接已断开，正在自动重连…',
   });
   await reconnectOnce(device, token, 0);
@@ -209,10 +217,13 @@ async function handleUnexpectedDisconnect(device: BtDevice, token: number): Prom
 
 async function reconnectOnce(device: BtDevice, token: number, attempt: number): Promise<void> {
   if (token !== session) return;
+  currentDevice = device;
   try {
     const connection = await connectPrinter(device);
     if (token !== session) {
-      try { connection.disconnect(); } catch { /* 忽略 */ }
+      if (currentDevice !== connection.device) {
+        try { connection.disconnect(); } catch { /* 忽略 */ }
+      }
       return;
     }
     bindConnection(connection, token);
@@ -228,12 +239,14 @@ async function reconnectOnce(device: BtDevice, token: number, attempt: number): 
       }, delay);
       return;
     }
+    currentDevice = null;
     patch({
       connected: false,
       deviceName: '',
       serviceInfo: '',
       connectedDeviceId: '',
       phase: 'idle',
+      autoConnecting: false,
       progress: null,
       status: '',
       error: '打印机连接已断开，自动重连失败；请确认打印机已开机，然后重新点击「选择蓝牙打印机」。',
@@ -267,16 +280,20 @@ export async function refreshAuthorizedDevices(): Promise<void> {
   }
 }
 
-async function connectWith(open: () => Promise<PrinterConnection>, pendingStatus: string): Promise<void> {
-  if (state.unavailable || state.phase !== 'idle') return;
+async function connectWith(open: () => Promise<PrinterConnection>, pendingStatus: string, target?: BtDevice): Promise<void> {
+  // 用户发起的连接可打断后台自动重连/恢复；仅在另一个用户连接进行中时忽略重复点击
+  if (state.unavailable || state.phase === 'printing') return;
+  if (state.phase === 'connecting' && !state.autoConnecting) return;
   const token = beginSession();
   clearRememberedPrinter();
   disconnectActive();
+  currentDevice = target ?? null;
   patch({
     lastDeviceName: '',
     error: '',
     status: pendingStatus,
     phase: 'connecting',
+    autoConnecting: false,
     connected: false,
     deviceName: '',
     serviceInfo: '',
@@ -289,6 +306,7 @@ async function connectWith(open: () => Promise<PrinterConnection>, pendingStatus
     connection = await open();
   } catch (err) {
     if (token !== session) return;
+    currentDevice = null;
     const info = describeBluetoothError(err);
     patch({
       phase: 'idle',
@@ -298,7 +316,9 @@ async function connectWith(open: () => Promise<PrinterConnection>, pendingStatus
     return;
   }
   if (token !== session) {
-    try { connection.disconnect(); } catch { /* 忽略 */ }
+    if (currentDevice !== connection.device) {
+      try { connection.disconnect(); } catch { /* 忽略 */ }
+    }
     return;
   }
   bindConnection(connection, token);
@@ -321,20 +341,20 @@ async function restoreRememberedPrinter(): Promise<void> {
 
   const token = beginSession();
   restoring = true;
-  patch({ phase: 'connecting', error: '', status: `正在恢复上次连接的打印机「${remembered.name}」…` });
+  patch({ phase: 'connecting', autoConnecting: true, error: '', status: `正在恢复上次连接的打印机「${remembered.name}」…` });
   try {
     const devices = await api.getDevices();
     if (token !== session) return;
     const device = devices.find((item) => item.id === remembered.id);
     if (!device) {
-      patch({ phase: 'idle', status: '' });
+      patch({ phase: 'idle', autoConnecting: false, status: '' });
       return;
     }
     await reconnectOnce(device, token, 0);
   } catch (err) {
     if (token !== session) return;
     const info = describeBluetoothError(err);
-    patch({ phase: 'idle', connected: false, status: '', error: info.message });
+    patch({ phase: 'idle', autoConnecting: false, connected: false, status: '', error: info.message });
     armGestureRetry();
   } finally {
     if (token === session) restoring = false;
@@ -354,6 +374,7 @@ export function connectAuthorizedPrinter(device: BtDevice): void {
   void connectWith(
     () => connectPrinter(device),
     `正在连接「${device.name || '未命名蓝牙设备'}」…`,
+    device,
   );
 }
 
@@ -361,6 +382,7 @@ export function connectAuthorizedPrinter(device: BtDevice): void {
 export function disconnectPrinter(): void {
   if (state.phase === 'printing') return;
   beginSession();
+  currentDevice = null;
   disconnectActive();
   clearRememberedPrinter();
   patch({
@@ -399,6 +421,7 @@ export async function sendTspl(tspl: string): Promise<{ ok: boolean; message: st
       serviceInfo: '',
       connectedDeviceId: '',
       phase: 'connecting',
+      autoConnecting: true,
       error: '',
       progress: null,
       status: '打印机连接已断开，正在自动重连…',

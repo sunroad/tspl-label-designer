@@ -1,11 +1,15 @@
 import { expect, it, vi } from 'vitest';
 import {
+  CONNECT_TIMEOUT_MS,
   chunkBytes,
+  connectPrinter,
   encodeTSPL,
   findWritableCharacteristic,
   normalizeUuid,
   writeTSPL,
   type BtCharacteristic,
+  type BtDevice,
+  type BtServer,
   type BtService,
 } from './bluetoothPrint';
 
@@ -57,6 +61,67 @@ it('TSPL 按 GBK 编码并统一为 CRLF 行尾，以 CRLF 结束命令流，GBK
   expect(Array.from(encodeTSPL('A\r\n'))).toEqual([0x41, 0x0d, 0x0a]);
   expect(Array.from(encodeTSPL('😀'))).toEqual([0x3f, 0x3f, 0x0d, 0x0a]);
   expect(Array.from(encodeTSPL(''))).toEqual([]);
+});
+
+it('BITMAP 行的十六进制点阵还原为原始字节，其余行仍按 GBK + CRLF 编码', () => {
+  const code = 'TEXT 0,0,"1",0,1,1,"AB"\nBITMAP 20,20,2,2,0,00FF0A0D\nPRINT 1,1';
+  const ascii = (s: string) => Array.from(new TextEncoder().encode(s));
+  // 原始字节中的 00/0A/0D 不被转义或误当行尾
+  expect(Array.from(encodeTSPL(code))).toEqual([
+    ...ascii('TEXT 0,0,"1",0,1,1,"AB"\r\nBITMAP 20,20,2,2,0,'),
+    0x00, 0xff, 0x0a, 0x0d,
+    0x0d, 0x0a,
+    ...ascii('PRINT 1,1\r\n'),
+  ]);
+});
+
+it('BITMAP 点阵数据为空或非十六进制时拒绝编码', () => {
+  expect(() => encodeTSPL('BITMAP 20,20,2,2,0,')).toThrow(/BITMAP/);
+  expect(() => encodeTSPL('BITMAP 20,20,2,2,0,0G')).toThrow(/BITMAP/);
+  expect(() => encodeTSPL('BITMAP 20,20,2,2,0,ABC')).toThrow(/BITMAP/);
+});
+
+it('GATT 连接超时后拒绝并断开挂起的连接，同一设备并发连接共用一次尝试', async () => {
+  vi.useFakeTimers();
+  try {
+    const disconnect = vi.fn();
+    const pending: { resolve?: (server: BtServer) => void } = {};
+    const connect = vi.fn(() => new Promise<BtServer>((resolve) => { pending.resolve = resolve; }));
+    const gatt = { connected: false, connect, disconnect, getPrimaryServices: async () => [] };
+    const device = {
+      id: 'd1', name: 'P', gatt,
+      addEventListener: () => {}, removeEventListener: () => {},
+    } as unknown as BtDevice;
+
+    const timedOut = connectPrinter(device);
+    const assertion = expect(timedOut).rejects.toThrow(/超时/);
+    await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS);
+    await assertion;
+    expect(disconnect).toHaveBeenCalledTimes(1);
+
+    // 两个并发 connectPrinter 共享同一次 gatt.connect()，不互相取消
+    const gatt2 = {
+      connected: false,
+      connect: vi.fn(() => new Promise<BtServer>((resolve) => { pending.resolve = resolve; })),
+      disconnect: vi.fn(),
+      getPrimaryServices: async () => [],
+    };
+    const device2 = {
+      id: 'd2', name: 'P', gatt: gatt2,
+      addEventListener: () => {}, removeEventListener: () => {},
+    } as unknown as BtDevice;
+    const a = connectPrinter(device2).catch((error: unknown) => error);
+    const b = connectPrinter(device2).catch((error: unknown) => error);
+    expect(gatt2.connect).toHaveBeenCalledTimes(1);
+    gatt2.connected = true;
+    pending.resolve?.(gatt2 as unknown as BtServer);
+    const [resultA, resultB] = await Promise.all([a, b]);
+    expect(String(resultA)).toContain('设备没有可访问的打印服务');
+    expect(String(resultB)).toContain('设备没有可访问的打印服务');
+    expect(gatt2.disconnect).toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('带响应写入按 100 字节分片，无响应写入按 20 字节分片并回报进度', async () => {

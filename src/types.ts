@@ -122,16 +122,34 @@ export interface ArcElement extends BaseElement {
   thickness: number;
 }
 
-/** 位图/图像（PUTBMP / PUTPCX），引用打印机内存中的图片 */
+/** BITMAP 叠印模式：0 覆盖 / 1 OR / 2 XOR */
+export type BitmapMode = 0 | 1 | 2;
+
+/**
+ * 位图/图像：BMP / PCX 引用打印机内存中的文件（PUTBMP / PUTPCX）；
+ * BITMAP 将 1 位点阵数据随标签一起发送（BITMAP x,y,宽字节,高,模式,原始点阵）。
+ */
 export interface ImageElement extends BaseElement {
   type: 'image';
-  /** 打印机内存中的图片文件名 */
+  /** 打印机内存中的图片文件名（BITMAP 格式不使用） */
   fileName: string;
-  /** 显示宽，单位 点(dot)；PCX 无宽高，此值为预览占位 */
+  /** 显示宽，单位 点(dot)；PCX 无宽高，此值为预览占位；BITMAP 为 8 的整数倍 */
   width: number;
   /** 显示高，单位 点(dot) */
   height: number;
-  format: 'BMP' | 'PCX';
+  format: 'BMP' | 'PCX' | 'BITMAP';
+  /**
+   * BITMAP 格式的原始点阵数据（十六进制字符串）：
+   * 每行 ceil(width/8) 字节，逐行排列；每字节 MSB 为最左点，0=黑点、1=白点（TSPL BITMAP 约定）。
+   */
+  bitmapData?: string;
+  /** BITMAP 叠印模式，默认 0（覆盖） */
+  bitmapMode?: BitmapMode;
+  /**
+   * BITMAP 格式：上传图片的缩放副本（data URL，最长边 ≤ 1024px）。
+   * 修改宽高时按原图重新生成点阵，避免在已二值化的点阵上缩放导致失真。
+   */
+  bitmapSource?: string;
 }
 
 /** 二维条码（PDF417 / DMATRIX / AZTEC / MAXICODE） */

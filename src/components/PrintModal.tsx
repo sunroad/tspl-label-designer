@@ -22,11 +22,14 @@ export default function PrintModal({ tsp, onClose }: Props) {
   const printer = useSyncExternalStore(subscribePrinter, getPrinterSnapshot);
   const [sending, setSending] = useState(false);
   const {
-    unavailable, phase, connected, deviceName, serviceInfo, connectedDeviceId,
+    unavailable, phase, autoConnecting, connected, deviceName, serviceInfo, connectedDeviceId,
     error, status, progress, customUuid, adapterAvailable, authorized, refreshing, lastDeviceName,
   } = printer;
   const canListDevices = !!getBluetoothApi()?.getDevices;
-  const busy = phase !== 'idle' || sending;
+  const connecting = phase === 'connecting';
+  // 后台自动重连不阻塞用户：已授权设备的「连接」与底部按钮仍可点击，点击后立即改为用户连接
+  const userConnecting = connecting && !autoConnecting;
+  const busy = userConnecting || phase === 'printing' || sending;
   const percent = progress && progress.total > 0 ? Math.round((progress.sent / progress.total) * 100) : 0;
 
   useEffect(() => {
@@ -50,8 +53,6 @@ export default function PrintModal({ tsp, onClose }: Props) {
       setSending(false);
     }
   };
-
-  const connecting = phase === 'connecting';
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(16,24,40,.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
@@ -183,8 +184,8 @@ export default function PrintModal({ tsp, onClose }: Props) {
                 </button>
               </>
             ) : (
-              <button style={btnPrimaryStyle} disabled={connecting} onClick={() => openPrinterChooser()}>
-                {connecting ? '等待选择设备…' : '选择蓝牙打印机'}
+              <button style={btnPrimaryStyle} disabled={userConnecting} onClick={() => openPrinterChooser()}>
+                {userConnecting ? '等待选择设备…' : autoConnecting ? '立即连接蓝牙打印机' : '选择蓝牙打印机'}
               </button>
             )}
           </div>

@@ -1,6 +1,7 @@
-import type { LabelElement, LabelSettings } from '../types';
+import type { BitmapMode, LabelElement, LabelSettings } from '../types';
 import { DEFAULT_LABEL } from '../defaults';
 import { newId } from './id';
+import { invertBitmapHex, MAX_BITMAP_SOURCE_CHARS, sanitizeBitmapHex } from './bitmap';
 
 export interface StoredDocument {
   label: LabelSettings;
@@ -154,8 +155,21 @@ function parseElement(value: unknown): LabelElement | null {
       const width = field('width');
       const height = field('height');
       const format = text('format');
-      if (fileName === null || width === null || height === null ||
-          (format !== 'BMP' && format !== 'PCX')) return null;
+      if (width === null || height === null ||
+          (format !== 'BMP' && format !== 'PCX' && format !== 'BITMAP')) return null;
+      if (format === 'BITMAP') {
+        const mode = field('bitmapMode');
+        const source = text('bitmapSource');
+        const validSource = source && source.length <= MAX_BITMAP_SOURCE_CHARS && /^data:image\/(png|jpeg|jpg|webp|gif|bmp);base64,/i.test(source)
+          ? source : undefined;
+        return {
+          ...base, type: 'image', fileName: fileName ?? '', width, height, format,
+          bitmapData: sanitizeBitmapHex(text('bitmapData') ?? ''),
+          bitmapMode: (mode === 1 || mode === 2 ? mode : 0) as BitmapMode,
+          ...(validSource ? { bitmapSource: validSource } : {}),
+        };
+      }
+      if (fileName === null) return null;
       return { ...base, type: 'image', fileName, width, height, format };
     }
     case 'barcode2d': {
@@ -172,9 +186,18 @@ function parseElement(value: unknown): LabelElement | null {
   }
 }
 
+/** 缓存版本：v2 起 BITMAP 点阵按 TSPL 约定 0=黑点、1=白点存储 */
+const DOCUMENT_VERSION = 2;
+
 export function encodeDocument(document: StoredDocument): string {
-  return JSON.stringify({ version: 1, label: document.label, elements: document.elements });
+  return JSON.stringify({ version: DOCUMENT_VERSION, label: document.label, elements: document.elements });
 }
+
+/** v1 缓存的 BITMAP 点阵按旧极性（1=黑点）存储，加载时取反迁移 */
+const migrateBitmapPolarity = (el: LabelElement): LabelElement =>
+  el.type === 'image' && el.format === 'BITMAP'
+    ? { ...el, bitmapData: invertBitmapHex(el.bitmapData) }
+    : el;
 
 /** 解析本地缓存的标签配置；无缓存、JSON 损坏或结构不可用时返回 null */
 export function decodeDocument(raw: string | null): StoredDocument | null {
@@ -182,9 +205,11 @@ export function decodeDocument(raw: string | null): StoredDocument | null {
   try {
     const value: unknown = JSON.parse(raw);
     if (!isRecord(value) || !Array.isArray(value.elements)) return null;
+    const elements = value.elements.map(parseElement).filter((el): el is LabelElement => el !== null);
+    const version = finite(value.version) ? value.version : 1;
     return {
       label: parseLabel(value.label),
-      elements: value.elements.map(parseElement).filter((el): el is LabelElement => el !== null),
+      elements: version < DOCUMENT_VERSION ? elements.map(migrateBitmapPolarity) : elements,
     };
   } catch {
     return null;

@@ -31,7 +31,7 @@
 - **新建空白**：清空画布元素并恢复默认标签参数；可通过撤销恢复原设计
 - **本地自动保存**：标签设置与元素配置自动保存到当前浏览器本地，下次打开时自动恢复；「新建空白」后的状态也会保存（当次会话仍可撤销）。变量定义、自定义字体和屏幕校准结果同样保存在本地
 - **撤销与重做**：工具栏记录最近 30 次标签、元素和变量编辑；一次拖动算一次操作
-- **十三类元素**：文本、条形码、二维码、二维条码（PDF417/DataMatrix/Aztec/MaxiCode）、直线、方框、椭圆、圆、圆弧、填充块、反白区、反斜线、图像（BMP/PCX 占位）
+- **十三类元素**：文本、条形码、二维码、二维条码（PDF417/DataMatrix/Aztec/MaxiCode）、直线、方框、椭圆、圆、圆弧、填充块、反白区、反斜线、图像（BMP/PCX 引用打印机内存文件；BITMAP 随标签发送原始点阵，可上传本地图片自动转 1 位黑白点阵或直接编辑十六进制数据）
 - **属性编辑**：坐标、字体、码制、放大倍数、旋转角度等；内容输入框旁的 ＋ 菜单会在当前光标位置插入变量；二维码内容支持多行输入，导出 TSPL 时将换行编码为 `\[L]` / `\[R]`、导入时还原，导出 ZPL 时通过 `^FH_` 十六进制转义保留换行
 - **标签信息与打印机设置**：标签宽高、间隙；TSPL 偏移（`REFERENCE`）、打印速度、浓度、方向、份数、打印头 DPI；打印机偏移仅校准预览，不写入 TSPL（正值向右、向下）
 - **导出 TSPL**：一键查看、复制、下载 `.tspl` 指令文件
@@ -67,8 +67,9 @@ src/
   lib/
     units.ts                # mm ↔ 点(dot) 换算、屏幕 PPI 校准
     fonts.ts                # 字体表 / 码制 / 旋转角度常量 / 自定义字体
-    tspl.ts                 # 元素 → TSPL 指令生成 + 包围盒估算
-    parse.ts                # TSPL 指令 → 元素解析
+     tspl.ts                 # 元素 → TSPL 指令生成 + 包围盒估算
+     bitmap.ts               # BITMAP 1 位点阵：十六进制/字节转换、图片转点阵、预览路径
+     parse.ts                # TSPL 指令 → 元素解析
     tsplSyntax.ts           # TSPL 指令清单 + 语法高亮
     zpl.ts                  # ZPL II 导出与导入映射
     importFormat.ts         # 导入文件/文本的 TSPL / ZPL 格式识别
@@ -134,7 +135,8 @@ TSPL 中不同字段单位不同，本项目已统一处理：
 
 - 画布条码、二维码和二维条码使用 bwip-js 编码为可扫码的 SVG；无效内容显示“数据无效”。预览沿用画布尺寸，实际打印精度以打印机渲染为准；缩放过小或留白不足时可放大画布再扫码。
 - 点阵字体在画布上按字符格宽高近似绘制，实际字形以打印机固件为准。
-- 支持导入的指令：`SIZE` / `GAP` / `SPEED` / `DENSITY` / `DIRECTION` / `REFERENCE` / `PRINT` / `TEXT` / `BARCODE` / `QRCODE` / `BAR` / `BOX` / `ELLIPSE` / `CIRCLE` / `ARC` / `BLOCK` / `REVERSE` / `DIAGONAL` / `PUTBMP` / `PUTPCX` / `PDF417` / `DMATRIX` / `AZTEC` / `MAXICODE`；`CLS` / `REFLECT` / `CODEPAGE` / `SHIFT` / `OFFSET` / `SET` / `DOWNLOAD` / `EOP` 及其余未知指令导入时会提示跳过
+- 支持导入的指令：`SIZE` / `GAP` / `SPEED` / `DENSITY` / `DIRECTION` / `REFERENCE` / `PRINT` / `TEXT` / `BARCODE` / `QRCODE` / `BAR` / `BOX` / `ELLIPSE` / `CIRCLE` / `ARC` / `BLOCK` / `REVERSE` / `DIAGONAL` / `PUTBMP` / `PUTPCX` / `BITMAP` / `PDF417` / `DMATRIX` / `AZTEC` / `MAXICODE`；`CLS` / `REFLECT` / `CODEPAGE` / `SHIFT` / `OFFSET` / `SET` / `DOWNLOAD` / `EOP` 及其余未知指令导入时会提示跳过
+- `BITMAP x,y,width,height,mode,data`：`width` 为每行字节数（1 字节 = 8 点），`height` 为行数，`mode` 为 0 覆盖 / 1 OR / 2 XOR；`data` 为 `width × height` 字节原始点阵，逐行排列，每字节 MSB 为最左点、0 = 黑点、1 = 白点（与 TSPL BITMAP 一致；不足部分按白点 0xFF 补齐）。属性面板中宽度按「字节」输入（与指令参数一致），高度按「点」输入；上传图片时宽度自动按 8 点对齐。上传图片时会保留一份缩放后的原图副本（最长边 ≤ 1024px），之后修改宽/高会保持比例并从原图重新生成点阵，也可点「重新生成」按当前尺寸重转。设计器与指令编辑器用十六进制展示点阵数据（便于编辑和导入），蓝牙打印和下载 `.tspl` 时自动还原为原始字节流，因此适合随标签下发的动态图片
 
 ## 技术栈
 

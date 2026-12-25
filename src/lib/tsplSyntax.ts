@@ -27,6 +27,7 @@ export const TSPL_COMMANDS: TsplCommand[] = [
   { label: 'DIAGONAL', detail: '反斜线：x, y, 宽, 高, 线宽' },
   { label: 'PUTBMP', detail: '位图：x, y, 文件名, 宽, 高' },
   { label: 'PUTPCX', detail: 'PCX 图像：x, y, 文件名' },
+  { label: 'BITMAP', detail: '原始点阵：x, y, 宽(字节), 高, 模式(0覆盖/1OR/2XOR), 十六进制点阵数据' },
   { label: 'PDF417', detail: 'PDF417 二维条码' },
   { label: 'DMATRIX', detail: 'DataMatrix 二维条码' },
   { label: 'AZTEC', detail: 'Aztec 二维条码' },

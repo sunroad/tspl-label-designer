@@ -13,7 +13,8 @@ interface Props {
 
 function elementSummary(el: LabelElement): string {
   const raw = 'content' in el ? el.content : 'fileName' in el ? el.fileName : '';
-  const summary = raw.replace(/\s+/g, ' ').trim();
+  const summary = raw.replace(/\s+/g, ' ').trim()
+    || (el.type === 'image' && el.format === 'BITMAP' ? 'BITMAP' : '');
   return summary ? `${TYPE_LABEL[el.type]} · ${summary}` : TYPE_LABEL[el.type];
 }
 

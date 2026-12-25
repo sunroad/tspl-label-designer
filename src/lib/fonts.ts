@@ -68,9 +68,6 @@ export const BARCODE_TYPES = [
 /** 二维条码码制（合并为 barcode2d 元素类型） */
 export const BARCODE2D_TYPES = ['PDF417', 'DMATRIX', 'AZTEC', 'MAXICODE'];
 
-/** 位图图像格式（image 元素） */
-export const IMAGE_FORMATS = ['BMP', 'PCX'];
-
 export const ROTATIONS = [0, 90, 180, 270];
 
 export const ECCS = ['L', 'M', 'Q', 'H'];

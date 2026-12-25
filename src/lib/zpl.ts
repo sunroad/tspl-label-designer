@@ -353,7 +353,9 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
       case 'arc':
       case 'image':
       case 'barcode2d':
-        warnings.push(`${at}：${el.type === 'image' ? '图片只保存了打印机中的文件名，没有可转换的图像数据' : '没有可靠的 ZPL 映射'}，已跳过。`);
+        warnings.push(`${at}：${el.type === 'image'
+          ? el.format === 'BITMAP' ? 'BITMAP 原始点阵暂不支持转换为 ZPL' : '图片只保存了打印机中的文件名，没有可转换的图像数据'
+          : '没有可靠的 ZPL 映射'}，已跳过。`);
         break;
     }
   }

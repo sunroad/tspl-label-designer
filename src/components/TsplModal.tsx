@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { btnStyle, btnPrimaryStyle } from './ui';
+import { encodeTSPL } from '../lib/bluetoothPrint';
 import TsplEditor from './TsplEditor';
 
 interface Props {
@@ -14,6 +15,8 @@ export default function TsplModal({ tsp, format = 'tspl', warnings = [], onApply
   // 代码可编辑：复制/下载/应用均基于编辑后的内容
   const [text, setText] = useState(tsp);
   const [copyState, setCopyState] = useState('复制');
+  const [downloadError, setDownloadError] = useState('');
+  const hasBitmap = format !== 'zpl' && /^\s*BITMAP\s/im.test(text);
 
   const doCopy = async () => {
     const fallback = () => {
@@ -48,11 +51,25 @@ export default function TsplModal({ tsp, format = 'tspl', warnings = [], onApply
   };
 
   const download = () => {
-    const b = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    setDownloadError('');
+    let b: Blob;
+    if (format === 'zpl') {
+      b = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    } else {
+      // 下载可直接发送给打印机的字节流：GBK 编码、CRLF 行尾，BITMAP 十六进制数据还原为原始字节
+      try {
+        b = new Blob([encodeTSPL(text)], { type: 'application/octet-stream' });
+      } catch (err) {
+        setDownloadError(err instanceof Error ? err.message : '生成打印数据失败');
+        return;
+      }
+    }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
+    const href = URL.createObjectURL(b);
+    a.href = href;
     a.download = format === 'zpl' ? 'label.zpl' : 'label.tspl';
     a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
   };
 
   return (
@@ -67,8 +84,12 @@ export default function TsplModal({ tsp, format = 'tspl', warnings = [], onApply
             <button style={btnStyle} onClick={onClose}>关闭</button>
           </span>
         </div>
-        {warnings.length > 0 && <div role="status" style={{ padding: '8px 18px', maxHeight: 110, overflowY: 'auto', color: '#9a3412', fontSize: 12, background: '#fffbeb' }}>
+        {(warnings.length > 0 || downloadError) && <div role="status" style={{ padding: '8px 18px', maxHeight: 110, overflowY: 'auto', color: '#9a3412', fontSize: 12, background: '#fffbeb' }}>
+          {downloadError && <div style={{ color: '#b42318' }}>{downloadError}</div>}
           {warnings.map((warning, index) => <div key={index}>{warning}</div>)}
+        </div>}
+        {hasBitmap && <div style={{ padding: '6px 18px', fontSize: 11, color: '#475467', background: '#f8fafc', borderBottom: '1px solid #e4e7ec', lineHeight: 1.6 }}>
+          BITMAP 点阵数据以十六进制显示，便于编辑与导入；蓝牙打印和下载 .tspl 时会自动转换为原始字节流。
         </div>}
         {format === 'zpl'
           ? <textarea aria-label="ZPL II 指令" spellCheck={false} value={text} onChange={(event) => setText(event.target.value)}

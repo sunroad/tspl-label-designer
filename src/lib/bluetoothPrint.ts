@@ -5,12 +5,15 @@
  * GBK 编码、CRLF 行尾、带响应写入按 100 字节分片并间隔 50ms。
  */
 import { encodeGbk } from './gbk';
+import { parseBitmapHexStrict } from './bitmap';
 
 /** 无响应写入的单包负载：BLE 未协商 MTU 时 ATT 有效负载上限为 20 字节 */
 export const BLE_CHUNK_SIZE = 20;
 /** 带响应写入的分片大小：Chrome 的 writeValue 会自动按 MTU 拆包 */
 export const RESPONSE_CHUNK_SIZE = 100;
 const WRITE_DELAY_MS = 50;
+/** 单次 GATT 连接超时：打印机不在附近时 gatt.connect() 可能长时间不返回，超时后释放以便重试 */
+export const CONNECT_TIMEOUT_MS = 10000;
 
 /** 常见 BLE 串口透传 / 标签打印机服务；requestDevice 时必须声明才能访问其特征 */
 export const COMMON_PRINTER_SERVICES: { uuid: string; label: string }[] = [
@@ -122,15 +125,45 @@ export function chunkBytes(data: Uint8Array, size: number = BLE_CHUNK_SIZE): Uin
   return chunks;
 }
 
+const CRLF = new Uint8Array([0x0d, 0x0a]);
+/** BITMAP 行：前 5 个参数 + 逗号后为十六进制点阵数据（文本表示） */
+const BITMAP_LINE = /^(\s*BITMAP\s+[^,]+,[^,]+,[^,]+,[^,]+,[^,]+,)(.*)$/i;
+
 /**
  * 把 TSPL 文本编码为打印机字节流：GBK 编码、行尾统一为 CRLF，并以 CRLF 结尾。
  * TSPL 按行解析指令，最后一条 PRINT 没有行尾结束符时打印机不会执行出纸；
  * 佳博等国产 TSPL 打印机按 GBK 解析中文，UTF-8 会乱码；GBK 不支持的字符输出 '?'。
+ * BITMAP 行的点阵数据在文本中为十六进制，发送时还原为原始字节（可含 0x00/0x0A 等）。
  */
 export function encodeTSPL(text: string): Uint8Array<ArrayBuffer> {
-  const normalized = text.replace(/\r\n|\r|\n/g, '\r\n');
+  const normalized = text.replace(/\r\n|\r/g, '\n');
   if (!normalized) return new Uint8Array(0);
-  return encodeGbk(normalized.endsWith('\r\n') ? normalized : `${normalized}\r\n`);
+  const body = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  const push = (bytes: Uint8Array<ArrayBuffer>): void => {
+    parts.push(bytes);
+    total += bytes.length;
+  };
+  for (const line of body.split('\n')) {
+    const bitmap = line.match(BITMAP_LINE);
+    if (bitmap) {
+      const data = parseBitmapHexStrict(bitmap[2]);
+      if (!data) throw new Error('BITMAP 点阵数据无效：应为非空、偶数位十六进制字符串');
+      push(encodeGbk(bitmap[1]));
+      push(data);
+    } else {
+      push(encodeGbk(line));
+    }
+    push(CRLF);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
 }
 
 /** 从已授权的 GATT 服务里挑选可写特征；优先常见打印特征与带响应的写入 */
@@ -168,10 +201,49 @@ export interface PrinterConnection {
   disconnect(): void;
 }
 
+/** 同一设备正在进行的 GATT 连接：自动重连与用户点击连接共用同一次尝试，避免互相取消 */
+const pendingConnects = new WeakMap<BtDevice, Promise<BtServer>>();
+
+function connectGatt(device: BtDevice, gatt: BtServer): Promise<BtServer> {
+  const pending = pendingConnects.get(device);
+  if (pending) return pending;
+  let attempt: Promise<BtServer>;
+  attempt = gatt.connect().finally(() => {
+    if (pendingConnects.get(device) === attempt) pendingConnects.delete(device);
+  });
+  pendingConnects.set(device, attempt);
+  return attempt;
+}
+
+function connectWithTimeout(device: BtDevice, gatt: BtServer): Promise<BtServer> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      if (!gatt.connected) {
+        try { gatt.disconnect(); } catch { /* 忽略 */ }
+      }
+      reject(new Error(`蓝牙连接超时（${CONNECT_TIMEOUT_MS / 1000} 秒）：请确认打印机已开机、在附近，且未被其他设备连接`));
+    }, CONNECT_TIMEOUT_MS);
+    connectGatt(device, gatt).then((server) => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      resolve(server);
+    }, (error) => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+  });
+}
+
 export async function connectPrinter(device: BtDevice): Promise<PrinterConnection> {
   const gatt = device.gatt;
   if (!gatt) throw new Error('该蓝牙设备不支持 GATT 连接');
-  const server = gatt.connected ? gatt : await gatt.connect();
+  const server = gatt.connected ? gatt : await connectWithTimeout(device, gatt);
   try {
     const services = await server.getPrimaryServices();
     if (!services.length) {

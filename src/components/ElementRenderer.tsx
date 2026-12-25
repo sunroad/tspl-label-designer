@@ -2,6 +2,7 @@ import React from 'react';
 import type { LabelElement } from '../types';
 import { getBox, textGlyphScale } from '../lib/tspl';
 import { DOT_FONTS, charDotSize } from '../lib/fonts';
+import { bitmapSvgPath, bitmapWidthBytes, hexToBitmapBytes } from '../lib/bitmap';
 import { d2mm as baseD2mm } from '../lib/units';
 import { symbolImage } from './preview';
 
@@ -168,18 +169,29 @@ export default function ElementRenderer({
         fill="none" stroke="#111" strokeWidth={t} />
     );
   } else if (el.type === 'image') {
-    // 位图占位：带交叉对角线与文件名的占位框，不真实渲染图片内容
-    inner = (
-      <g>
-        <rect x={0} y={0} width={wp} height={hp} fill="#f1f5f9" stroke="#94a3b8" strokeWidth={1} />
-        <line x1={0} y1={0} x2={wp} y2={hp} stroke="#cbd5e1" strokeWidth={1} />
-        <line x1={wp} y1={0} x2={0} y2={hp} stroke="#cbd5e1" strokeWidth={1} />
-        <text x={wp / 2} y={hp / 2} textAnchor="middle" dominantBaseline="middle"
-          style={{ fontSize: Math.max(8, Math.min(wp, hp) * 0.18), fill: '#64748b', fontFamily: 'monospace' }}>
-          {el.fileName}
-        </text>
-      </g>
-    );
+    if (el.format === 'BITMAP' && hexToBitmapBytes(el.bitmapData).length > 0) {
+      // BITMAP 点阵：按「点」坐标生成合并路径，再缩放到画布像素
+      const widthBytes = bitmapWidthBytes(el.width);
+      const height = Math.max(1, Math.round(el.height));
+      const dot = d2mm(1) * zoom;
+      inner = (
+        <path d={bitmapSvgPath(el.bitmapData, widthBytes, height)} transform={`scale(${dot})`}
+          fill="#111" shapeRendering="crispEdges" />
+      );
+    } else {
+      // 位图占位：带交叉对角线与文件名的占位框，不真实渲染图片内容
+      inner = (
+        <g>
+          <rect x={0} y={0} width={wp} height={hp} fill="#f1f5f9" stroke="#94a3b8" strokeWidth={1} />
+          <line x1={0} y1={0} x2={wp} y2={hp} stroke="#cbd5e1" strokeWidth={1} />
+          <line x1={wp} y1={0} x2={0} y2={hp} stroke="#cbd5e1" strokeWidth={1} />
+          <text x={wp / 2} y={hp / 2} textAnchor="middle" dominantBaseline="middle"
+            style={{ fontSize: Math.max(8, Math.min(wp, hp) * 0.18), fill: '#64748b', fontFamily: 'monospace' }}>
+            {el.format === 'BITMAP' ? 'BITMAP' : el.fileName}
+          </text>
+        </g>
+      );
+    }
   } else if (el.type === 'barcode2d') {
     inner = <EncodedSymbol el={el} width={wp} height={hp} />;
   }

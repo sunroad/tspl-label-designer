@@ -1,6 +1,7 @@
 import type { LabelElement, LabelSettings } from '../types';
 import { newId } from './id';
 import { qrModuleCount } from './tspl';
+import { sanitizeBitmapHex } from './bitmap';
 
 const num = (v: string): number => {
   const n = parseFloat(v);
@@ -178,6 +179,24 @@ export function parseTSPL(src: string, dpi: number = 203): ParseResult {
           format: 'BMP', rotation: 0,
         });
         break;
+      case 'BITMAP': {
+        // BITMAP x,y,width(字节),height(行),mode,十六进制点阵数据
+        const widthBytes = Math.max(1, Math.round(num(args[2])));
+        const height = Math.max(1, Math.round(num(args[3])));
+        const mode = Math.round(num(args[4]));
+        const hex = (args[5] ?? '').replace(/\s+/g, '');
+        const valid = hex.length > 0 && hex.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(hex);
+        if (!valid) errors.push(`BITMAP 点阵数据无效（应为十六进制，当前 ${hex.length} 字符）`);
+        elements.push({
+          id: newId(), type: 'image',
+          x: num(args[0]), y: num(args[1]),
+          fileName: '', width: widthBytes * 8, height,
+          format: 'BITMAP', rotation: 0,
+          bitmapData: valid ? sanitizeBitmapHex(hex) : '',
+          bitmapMode: mode === 1 || mode === 2 ? mode : 0,
+        });
+        break;
+      }
       case 'PUTPCX':
         elements.push({
           id: newId(), type: 'image',

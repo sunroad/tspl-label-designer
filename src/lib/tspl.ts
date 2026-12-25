@@ -1,6 +1,7 @@
 import type { LabelElement, LabelSettings, TextElement } from '../types';
 import { DOT_FONTS, textWidthDots } from './fonts';
 import { mm2d, fmt } from './units';
+import { bitmapWidthBytes, normalizeBitmapHex } from './bitmap';
 import bwipjs from 'bwip-js/browser';
 
 /** bwip scale=1 时 2 用户单位 = 1 模块；失败时按 Version 1（21）兜底。 */
@@ -80,13 +81,18 @@ export function getBox(el: LabelElement, dpi: number = 203): { w: number; h: num
     }
     case 'line':
       return { w: el.width, h: el.height };
+    case 'image':
+      // BITMAP 的宽度以字节为单位（8 点对齐），高度为行数
+      if (el.format === 'BITMAP') {
+        return { w: bitmapWidthBytes(el.width) * 8, h: Math.max(1, Math.round(el.height)) };
+      }
+      return { w: el.width, h: el.height };
     case 'box':
     case 'ellipse':
     case 'block':
     case 'reverse':
     case 'diagonal':
     case 'arc':
-    case 'image':
     case 'barcode2d':
       return { w: el.width, h: el.height };
     case 'circle':
@@ -153,8 +159,16 @@ export function generateTSPL(label: LabelSettings, elements: LabelElement[]): st
         L.push(`DIAGONAL ${dot(el.x)},${dot(el.y)},${dot(el.width)},${dot(el.height)},${dot(el.thickness)}`);
         break;
       case 'image':
-        // PCX 不带宽高；BMP 带宽高（均为点）
-        if (el.format === 'PCX') {
+        if (el.format === 'BITMAP') {
+          // TSPL BITMAP：width 为每行字节数，height 为行数，data 为原始点阵。
+          // 文本中以十六进制显示便于编辑/导入，蓝牙打印与下载时转换为原始字节。
+          const widthBytes = bitmapWidthBytes(el.width);
+          const height = Math.max(1, dot(el.height));
+          const mode = el.bitmapMode === 1 || el.bitmapMode === 2 ? el.bitmapMode : 0;
+          const data = normalizeBitmapHex(el.bitmapData, widthBytes, height);
+          L.push(`BITMAP ${dot(el.x)},${dot(el.y)},${widthBytes},${height},${mode},${data}`);
+        } else if (el.format === 'PCX') {
+          // PCX 不带宽高；BMP 带宽高（均为点）
           L.push(`PUTPCX ${dot(el.x)},${dot(el.y)},"${el.fileName}"`);
         } else {
           L.push(`PUTBMP ${dot(el.x)},${dot(el.y)},"${el.fileName}",${dot(el.width)},${dot(el.height)}`);
