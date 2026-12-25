@@ -51,10 +51,12 @@ it('优先选择常见打印特征，其次带响应写入，忽略只读特征'
   await expect(findWritableCharacteristic([service('x', [notifyOnly])])).rejects.toThrow(/未找到可写入的蓝牙特征/);
 });
 
-it('TSPL 按 GBK 编码并统一为 CRLF 行尾，GBK 外字符输出问号', () => {
-  expect(Array.from(encodeTSPL('A\n中文'))).toEqual([0x41, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4]);
-  expect(Array.from(encodeTSPL('A\r\nB\rC'))).toEqual([0x41, 0x0d, 0x0a, 0x42, 0x0d, 0x0a, 0x43]);
-  expect(Array.from(encodeTSPL('😀'))).toEqual([0x3f, 0x3f]);
+it('TSPL 按 GBK 编码并统一为 CRLF 行尾，以 CRLF 结束命令流，GBK 外字符输出问号', () => {
+  expect(Array.from(encodeTSPL('A\n中文'))).toEqual([0x41, 0x0d, 0x0a, 0xd6, 0xd0, 0xce, 0xc4, 0x0d, 0x0a]);
+  expect(Array.from(encodeTSPL('A\r\nB\rC'))).toEqual([0x41, 0x0d, 0x0a, 0x42, 0x0d, 0x0a, 0x43, 0x0d, 0x0a]);
+  expect(Array.from(encodeTSPL('A\r\n'))).toEqual([0x41, 0x0d, 0x0a]);
+  expect(Array.from(encodeTSPL('😀'))).toEqual([0x3f, 0x3f, 0x0d, 0x0a]);
+  expect(Array.from(encodeTSPL(''))).toEqual([]);
 });
 
 it('带响应写入按 100 字节分片，无响应写入按 20 字节分片并回报进度', async () => {

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { LabelElement } from '../types';
-import { getBox } from '../lib/tspl';
-import { DOT_FONTS, charDotSize, isCJK, isCJKDotFont } from '../lib/fonts';
+import { getBox, textGlyphScale } from '../lib/tspl';
+import { DOT_FONTS, charDotSize } from '../lib/fonts';
 import { d2mm as baseD2mm } from '../lib/units';
 import { symbolImage } from './preview';
 
@@ -57,13 +57,12 @@ export default function ElementRenderer({
 
   let inner: React.ReactNode = null;
   if (el.type === 'text') {
+    const { sx, sy } = textGlyphScale(el);
     const f = DOT_FONTS[el.font];
     if (f) {
       // 沿用点阵字体的字符尺寸和排布，仅使用普通 SVG 文本绘制。
-      // 内置 0–5：纯英数为半尺寸方格；混排时英数半宽、与中文等高。
-      // .BF2 保持原有半角/全角点阵尺寸。
+      // 内置 1–5：每字符固定 [宽, 高]；.BF2：半角 1 单元、全角 2 单元，行高固定。
       const chars = Array.from(el.content);
-      const mixed = !isCJKDotFont(el.font) && chars.some(isCJK) && chars.some((ch) => !isCJK(ch));
       const lineHDots = f[1];
       const dot = d2mm(1) * zoom; // 单点(dot)对应的屏幕像素边长
       let inkTop = Infinity;
@@ -72,10 +71,9 @@ export default function ElementRenderer({
       const cells = chars.map((ch, i) => {
         const size = charDotSize(el.font, ch) ?? f;
         const cw = d2mm(size[0]) * zoom;
-        const glyphH = mixed && !isCJK(ch) ? lineHDots : size[1];
-        const chH = d2mm(glyphH) * zoom;
-        const yOffDots = Math.max(0, Math.floor((lineHDots - glyphH) / 2));
+        const yOffDots = Math.max(0, Math.floor((lineHDots - size[1]) / 2));
         const yOff = yOffDots * dot;
+        const chH = d2mm(size[1]) * zoom;
         const metrics = inkMetrics(ch, chH);
         const baseline = yOff + metrics.fontBoundingBoxAscent;
         if (metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent > 0) {
@@ -93,23 +91,26 @@ export default function ElementRenderer({
         return node;
       });
       // 保留各字符的相对位置，把整行的可见笔画对齐到文本包围盒。
-      const inkScale = inkBottom > inkTop ? hp / (el.yMult || 1) / (inkBottom - inkTop) : 1;
+      const baseH = d2mm(lineHDots) * zoom;
+      const inkScale = inkBottom > inkTop ? baseH / (inkBottom - inkTop) : 1;
       const inkOffset = inkBottom > inkTop ? -inkTop * inkScale : 0;
-      inner = <g transform={`scale(${el.xMult || 1} ${el.yMult || 1})`}>
+      inner = <g transform={`scale(${sx} ${sy})`}>
         <g transform={`translate(0 ${inkOffset}) scale(1 ${inkScale})`}>{cells}</g>
       </g>;
     } else {
       // 自定义 / TTF：3mm 为 1× 基准；xMult/yMult 可含小数以还原 ZPL 绝对点值
-      const h = 3 * zoom * (el.yMult || 1);
-      const metrics = inkMetrics(el.content, h);
+      const baseH = 3 * zoom;
+      const metrics = inkMetrics(el.content, baseH);
       const inkHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-      const scale = inkHeight > 0 ? h / inkHeight : 1;
+      const scale = inkHeight > 0 ? baseH / inkHeight : 1;
       inner = (
-        <g transform={`scale(1 ${scale})`}>
-          <text x={0} y={inkHeight > 0 ? metrics.actualBoundingBoxAscent : metrics.fontBoundingBoxAscent}
-            style={{ fontSize: h, fill: '#111', fontFamily: 'monospace', whiteSpace: 'pre' }}>
-            {el.content}
-          </text>
+        <g transform={`scale(${sx} ${sy})`}>
+          <g transform={`scale(1 ${scale})`}>
+            <text x={0} y={inkHeight > 0 ? metrics.actualBoundingBoxAscent : metrics.fontBoundingBoxAscent}
+              style={{ fontSize: baseH, fill: '#111', fontFamily: 'monospace', whiteSpace: 'pre' }}>
+              {el.content}
+            </text>
+          </g>
         </g>
       );
     }
@@ -183,11 +184,10 @@ export default function ElementRenderer({
     inner = <EncodedSymbol el={el} width={wp} height={hp} />;
   }
 
-  const qrRight = el.type === 'qrcode' && el.rotation === 90 ? h : 0;
   return (
     <g
       key={el.id}
-      transform={`translate(${d2mm(el.x + qrRight) * zoom},${d2mm(el.y) * zoom}) rotate(${el.rotation ?? 0})`}
+      transform={`translate(${d2mm(el.x) * zoom},${d2mm(el.y) * zoom}) rotate(${el.rotation ?? 0})`}
       onPointerDown={(e) => onPointerDown(e, el)}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

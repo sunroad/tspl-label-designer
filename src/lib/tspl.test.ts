@@ -30,6 +30,38 @@ it('二维码内容换行导出为 TSPL 转义并可还原', () => {
   ]);
 });
 
+it('内置数字字体按 TSPL 固定字宽规格计算包围盒', () => {
+  const text = (font: string, content: string): LabelElement => ({
+    id: `t-${font}`, type: 'text', x: 0, y: 0, font, xMult: 1, yMult: 1, rotation: 0, content,
+  });
+  expect(getBox(text('1', 'AB'))).toEqual({ w: 16, h: 12 });
+  expect(getBox(text('2', 'AB'))).toEqual({ w: 24, h: 20 });
+  expect(getBox(text('3', 'AB'))).toEqual({ w: 32, h: 24 });
+  expect(getBox(text('4', 'AB'))).toEqual({ w: 48, h: 32 });
+  expect(getBox(text('5', 'AB'))).toEqual({ w: 64, h: 48 });
+});
+
+it('文本旋转 90/270 时按标签横纵应用放大倍数', () => {
+  const text = (rotation: number, xMult: number, yMult: number): LabelElement => ({
+    id: 't', type: 'text', x: 0, y: 0, font: '3', xMult, yMult, rotation, content: 'AB',
+  });
+  // 字体 3 = 16×24，2 字符宽 32、高 24
+  expect(getBox(text(0, 2, 1))).toEqual({ w: 64, h: 24 });
+  expect(getBox(text(90, 2, 1))).toEqual({ w: 32, h: 48 });
+  expect(getBox(text(180, 2, 1))).toEqual({ w: 64, h: 24 });
+  expect(getBox(text(270, 2, 1))).toEqual({ w: 32, h: 48 });
+});
+
+it('TSS/TST 16 与 24 点阵按全角 2 单元、半角 1 单元计算宽高', () => {
+  const text = (font: string, content: string): LabelElement => ({
+    id: `t-${font}`, type: 'text', x: 0, y: 0, font, xMult: 1, yMult: 1, rotation: 0, content,
+  });
+  expect(getBox(text('TSS16.BF2', 'A中'))).toEqual({ w: 8 + 16, h: 16 });
+  expect(getBox(text('TST16.BF2', 'A中'))).toEqual({ w: 8 + 16, h: 16 });
+  expect(getBox(text('TSS24.BF2', 'A中'))).toEqual({ w: 12 + 24, h: 24 });
+  expect(getBox(text('TST24.BF2', 'A中'))).toEqual({ w: 12 + 24, h: 24 });
+});
+
 it('可读条码的包围盒包含下方文字，条纹高度仍按原值导出', () => {
   const barcode: Extract<LabelElement, { type: 'barcode' }> = {
     id: 'barcode-test', type: 'barcode', x: 10, y: 20, codeType: '128',

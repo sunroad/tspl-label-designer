@@ -23,7 +23,7 @@ it('偏移、DPI、旋转、份数和指令字符均按 ZPL 字段语义输出',
   const { code } = generateZPL({ ...DEFAULT_LABEL, width: 25.4, height: 50.8, dpi: 300, printOffsetX: 4, printOffsetY: -2, copies: 3, gap: 0 }, [text]);
   expect(code).toContain('^PW300\n^LL600\n^LS4\n^LT-2');
   expect(code).toContain('^FWR');
-  expect(code).toContain('^A3,24,48^FO-22,3^FH_^FDA_5E_7E_5F中文^FS');
+  expect(code).toContain('^A3,48,16^FO-46,3^FH_^FDA_5E_7E_5F中文^FS');
   expect(code).toContain('^PQ3\n^XZ');
 });
 
@@ -54,15 +54,15 @@ it('导入 ZPL 保留旋转、字体名，并把绝对字号反推为倍增', ()
   ].join('\n');
   const { text, warnings } = importZPL(zpl, 203);
   expect(text).toContain('TEXT 32,32,"TSS24.BF2",0,1,1,"产品"');
-  expect(text).toMatch(/TEXT 112,80,"0",90,6,9,"ROTATE"/);
-  expect(text).toContain('TEXT 50,172,"3",270,1,2,"270"');
+  expect(text).toMatch(/TEXT 112,80,"1",90,6,6,"ROTATE"/);
+  expect(text).toContain('TEXT 50,172,"3",270,2,2,"270"');
   const parsed = parseTSPL(text, 203);
   expect(parsed.label).toMatchObject({ width: 60.1, height: 40, dpi: 203 });
   expect(parsed.elements).toEqual(expect.arrayContaining([
     expect.objectContaining({ type: 'text', font: 'TSS24.BF2', rotation: 0, xMult: 1, yMult: 1, content: '产品' }),
-    expect.objectContaining({ type: 'text', font: '0', rotation: 90, xMult: 6, yMult: 9, content: 'ROTATE', x: 112, y: 80 }),
+    expect.objectContaining({ type: 'text', font: '1', rotation: 90, xMult: 6, yMult: 6, content: 'ROTATE', x: 112, y: 80 }),
     expect.objectContaining({ type: 'text', font: 'TSS24.BF2', rotation: 0, xMult: 1, yMult: 1, content: 'SIZE' }),
-    expect.objectContaining({ type: 'text', font: '3', rotation: 270, xMult: 1, yMult: 2, content: '270', x: 50, y: 172 }),
+    expect.objectContaining({ type: 'text', font: '3', rotation: 270, xMult: 2, yMult: 2, content: '270', x: 50, y: 172 }),
   ]));
   expect(warnings.some((w) => w.includes('^A0') && w.includes('TSS24.BF2'))).toBe(true);
 });
@@ -88,8 +88,8 @@ it('自研导出再导入时字体与旋转可 round-trip', () => {
   ];
   const { code } = generateZPL(DEFAULT_LABEL, source);
   expect(code).not.toMatch(/\^FW[NRIB]/);
-  expect(code).toContain('^A@R,72,24,TSS24.BF2');
-  expect(code).toContain('^A3I,24,24');
+  expect(code).toContain('^A@R,48,36,TSS24.BF2');
+  expect(code).toContain('^A3I,24,16');
   const { text } = importZPL(code, 203);
   const { elements } = parseTSPL(text, 203);
   expect(elements).toEqual(expect.arrayContaining([
@@ -123,22 +123,22 @@ it('旋转不一致时不写页级 ^FW，字段自带方向', () => {
   expect(code).toContain('^A3R,');
 });
 
-it('90° 二维码导出 FO 为右缘，再导入坐标不丢', () => {
+it('90° 二维码导出 FO 为旋转后包围盒左上角，再导入坐标不丢', () => {
   const qr: LabelElement = {
-    id: 'q', type: 'qrcode', x: 105, y: 110, cellWidth: 10, rotation: 90, ecc: 'M', content: '%PONumber%',
+    id: 'q', type: 'qrcode', x: 355, y: 110, cellWidth: 10, rotation: 90, ecc: 'M', content: '%PONumber%',
   };
   const { code } = generateZPL({ ...DEFAULT_LABEL, width: 158, height: 270, gap: 0 }, [qr]);
   expect(code).toContain('^FWR');
-  expect(code).toContain('^FO355,110^BQ,2,10^FDMM,A%PONumber%^FS');
+  expect(code).toContain('^FO105,110^BQ,2,10^FDMM,A%PONumber%^FS');
   const { text } = importZPL(code, 203);
-  expect(text).toContain('QRCODE 105,110,M,10,A,90,M2,S7,"%PONumber%"');
+  expect(text).toContain('QRCODE 355,110,M,10,A,90,M2,S7,"%PONumber%"');
   const { elements } = parseTSPL(text, 203);
   expect(elements).toEqual(expect.arrayContaining([
-    expect.objectContaining({ type: 'qrcode', x: 105, y: 110, cellWidth: 10, rotation: 90, content: '%PONumber%' }),
+    expect.objectContaining({ type: 'qrcode', x: 355, y: 110, cellWidth: 10, rotation: 90, content: '%PONumber%' }),
   ]));
 });
 
-it('^FWR + ^CW + ^A1,h,w 保留旋转/字体/坐标；二维码向左补偿实际边长', () => {
+it('^FWR + ^CW + ^A1,h,w 保留旋转/字体/坐标；二维码按旋转后支点补偿实际边长', () => {
   const code = [
     '^XA', '^FWR', '^CW1,A:SCN.TTF', '^CI28',
     '^PW1260', '^LL2160',
@@ -151,16 +151,16 @@ it('^FWR + ^CW + ^A1,h,w 保留旋转/字体/坐标；二维码向左补偿实�
   const { text } = importZPL(code, 203);
   expect(text).toContain('TEXT 1198,64,"SCN.TTF",90,2.502,2.502,"产品名称"');
   expect(text).toContain('TEXT 1070,320,"SCN.TTF",90,2.294,2.294,"%POModel%"');
-  expect(text).toContain('QRCODE 60,64,M,10,A,90,M2,S7,"%UnitSN%"');
+  expect(text).toContain('QRCODE 560,64,M,10,A,90,M2,S7,"%UnitSN%"');
   const { elements } = parseTSPL(text, 203);
   expect(elements).toEqual(expect.arrayContaining([
     expect.objectContaining({ type: 'text', x: 1198, y: 64, font: 'SCN.TTF', rotation: 90, xMult: 2.502, yMult: 2.502, content: '产品名称' }),
     expect.objectContaining({ type: 'text', x: 1070, y: 320, font: 'SCN.TTF', rotation: 90, xMult: 2.294, yMult: 2.294, content: '%POModel%' }),
-    expect.objectContaining({ type: 'qrcode', x: 60, y: 64, cellWidth: 10, rotation: 90, ecc: 'M', content: '%UnitSN%' }),
+    expect.objectContaining({ type: 'qrcode', x: 560, y: 64, cellWidth: 10, rotation: 90, ecc: 'M', content: '%UnitSN%' }),
   ]));
 });
 
-it('二维码按模块数×放大补偿旋转，预览包围盒仍与目标 TSPL 一致', () => {
+it('二维码按模块数×放大补偿旋转，旋转后包围盒仍与目标 TSPL 一致', () => {
   const { text } = importZPL([
     '^XA', '^FWR', '^PW1260', '^LL2160',
     '^FO310,64^BQ,2,10,4^FDMM,A%UnitSN%^FS',
@@ -170,10 +170,10 @@ it('二维码按模块数×放大补偿旋转，预览包围盒仍与目标 TSPL
   const { elements } = parseTSPL(text, 203);
   const qr = elements.find((el) => el.type === 'qrcode')!;
   const cert = elements.find((el) => el.type === 'text' && el.content.includes('检验合格'))!;
-  expect(qr).toEqual(expect.objectContaining({ x: 60, y: 64, cellWidth: 10, rotation: 90, content: '%UnitSN%' }));
+  expect(qr).toEqual(expect.objectContaining({ x: 560, y: 64, cellWidth: 10, rotation: 90, content: '%UnitSN%' }));
   const box = getBox(qr, 203);
   expect(box).toEqual({ w: 250, h: 250 });
-  expect(qr.x + box.w).toBe(310);
+  expect(qr.x - box.w).toBe(310);
   expect(qr.y + box.h).toBeLessThan(cert.y);
 });
 
@@ -205,7 +205,7 @@ it('^FH 转义符按字段生效，且支持自定义转义符', () => {
   expect(contents).toEqual(['中文：', '_41 中文']);
 });
 
-it('^FWR 示例按 Version 2×10 生成坐标 105,110；^FWN 不补偿', () => {
+it('^FWR 示例按 Version 2×10 生成坐标 605,110；^FWN 不补偿', () => {
   const code = [
     '^XA', '^CI28', '^PW1260', '^LL2160', '^FWR',
     '^FO355,110^BQ,2,10,5^FDMM,A%PONumber%^FS',
@@ -213,15 +213,15 @@ it('^FWR 示例按 Version 2×10 生成坐标 105,110；^FWN 不补偿', () => {
     '^XZ',
   ].join('\n');
   const { text, warnings } = importZPL(code);
-  expect(text).toContain('QRCODE 105,110,M,10,A,90,M2,S7,"%PONumber%"');
+  expect(text).toContain('QRCODE 605,110,M,10,A,90,M2,S7,"%PONumber%"');
   expect(text).toContain('QRCODE 355,400,M,10,A,0,M2,S7,"%PONumber%"');
   expect(warnings.some((item) => item.includes('动态变量'))).toBe(true);
   const qr = parseTSPL(text).elements.filter((el) => el.type === 'qrcode');
   expect(qr.map((el) => ({ x: el.x, y: el.y, rotation: el.rotation }))).toEqual([
-    { x: 105, y: 110, rotation: 90 }, { x: 355, y: 400, rotation: 0 },
+    { x: 605, y: 110, rotation: 90 }, { x: 355, y: 400, rotation: 0 },
   ]);
   expect(getBox(qr[0])).toEqual({ w: 250, h: 250 });
-  expect(generateTSPL(DEFAULT_LABEL, qr)).toContain('QRCODE 105,110,M,10,A,90,M2,S7,"%PONumber%"');
+  expect(generateTSPL(DEFAULT_LABEL, qr)).toContain('QRCODE 605,110,M,10,A,90,M2,S7,"%PONumber%"');
 });
 
 it('二维码固定内容按纠错等级自动选 Version 1 / 2 后补偿', () => {
@@ -233,9 +233,9 @@ it('二维码固定内容按纠错等级自动选 Version 1 / 2 后补偿', () =
     '^XZ',
   ].join('\n');
   const { text } = importZPL(code);
-  expect(text).toContain('QRCODE 145,110,M,10,A,90,M2,S7,"1234567890"');
-  expect(text).toContain('QRCODE 105,400,M,10,A,90,M2,S7,"abcdefghijklmnop"');
-  expect(text).toContain('QRCODE 105,700,H,10,A,90,M2,S7,"abcdefghij"');
+  expect(text).toContain('QRCODE 565,110,M,10,A,90,M2,S7,"1234567890"');
+  expect(text).toContain('QRCODE 605,400,M,10,A,90,M2,S7,"abcdefghijklmnop"');
+  expect(text).toContain('QRCODE 605,700,H,10,A,90,M2,S7,"abcdefghij"');
 });
 
 it('按确认的纸张尺寸缩放坐标与二维码模块宽度', () => {
@@ -248,11 +248,11 @@ it('按确认的纸张尺寸缩放坐标与二维码模块宽度', () => {
   const { text } = importZPL(code, 203, { width: 106.68, height: 182.88 });
   expect(text).toContain('SIZE 106.7 mm,182.9 mm');
   expect(text).toContain('REFERENCE 20,32');
-  expect(text).toContain('QRCODE 65,74,M,7,A,90,M2,S7,"%PONumber%"');
+  expect(text).toContain('QRCODE 415,74,M,7,A,90,M2,S7,"%PONumber%"');
   expect(text).toContain('BAR 20,32,406,3');
   const qr = parseTSPL(text, 203).elements.find((el) => el.type === 'qrcode')!;
   expect(getBox(qr, 203)).toEqual({ w: 175, h: 175 });
-  expect(qr.x + getBox(qr, 203).w).toBe(Math.round(355 * 203 / 300));
+  expect(qr.x - getBox(qr, 203).w).toBe(Math.round(355 * 203 / 300));
 });
 
 it('导入时以实测宽高与打印头 DPI 换算纸张及元素点数', () => {

@@ -1,7 +1,7 @@
 import type { LabelElement, LabelSettings } from '../types';
 import { DOT_FONTS } from './fonts';
 import { d2mm, fmt, mm2d } from './units';
-import { qrDotSize } from './tspl';
+import { qrDotSize, textGlyphScale } from './tspl';
 
 export interface ZplResult { code: string; warnings: string[] }
 export interface ZplImportResult { text: string; warnings: string[] }
@@ -118,6 +118,16 @@ function inferFontAndMult(
 ): { font: string; xMult: number; yMult: number } {
   const ratio = (value: number, base: number) => Math.max(0.05, value / Math.max(1, base));
 
+  // ZPL 直接指定内置数字字体时保持该字体，按目标宽高反推整数倍增。
+  if (hinted && /^[1-5]$/.test(hinted)) {
+    const [bw, bh] = DOT_FONTS[hinted];
+    return {
+      font: hinted,
+      xMult: Math.max(1, Math.round((width || height) / bw) || 1),
+      yMult: Math.max(1, Math.round((height || width) / bh) || 1),
+    };
+  }
+
   // ^CW 映射出的 TTF / 点阵名：保留绝对字号，用小数倍增，避免 55→48、60→72。
   if (hinted && !/^[0-5]$/.test(hinted)) {
     const [bw, bh] = baseCell(hinted, dpi);
@@ -140,7 +150,7 @@ function inferFontAndMult(
     const err = Math.abs(xMult * bw - width) + Math.abs(yMult * bh - height);
     const prefer = font === hinted ? 0
       : /^[0-5]$/.test(font) ? 1
-      : font === 'TSS24.BF2' ? 2
+      : /^T(SS|ST).*\.BF2$/i.test(font) ? 2
       : 3;
     if (!best || err < best.err || (err === best.err && prefer < best.prefer)) {
       best = { font, xMult, yMult, err, prefer };
@@ -185,11 +195,6 @@ function estimateZplQrBox(cell: number, content = '0', ecc = 'M'): { w: number; 
   const dynamic = /%[A-Za-z_][A-Za-z0-9_]*%/.test(content);
   const s = qrDotSize(content, cell, ecc, dynamic ? 2 : 1);
   return { w: s, h: s };
-}
-
-/** 与 importZPL 对偶：^FWR/90° 时 ^FO.x 为右缘（TSPL x + 边长），否则为左上角。 */
-function qrFo(elX: number, elY: number, size: number, rotation: number): { x: number; y: number } {
-  return { x: rotation === 90 ? elX + size : elX, y: elY };
 }
 
 function estimateZplBarcodeBox(content: string, height: number, narrow: number, humanReadable: boolean, dpi: number): { w: number; h: number } {
@@ -280,9 +285,11 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
     switch (el.type) {
       case 'text': {
         const font = DOT_FONTS[el.font];
-        const height = dot((font?.[1] ?? label.dpi * 3 / 25.4) * el.yMult);
-        const width = dot((font?.[0] ?? label.dpi * 3 / 25.4) * el.xMult);
-        if (!font) warnings.push(`${at}：字体 ${el.font} 在 ZPL 中需打印机安装同名字体。`);
+        // ZPL 的 h/w 是字形坐标，旋转 90°/270° 时需按标签横纵放大互换回字形坐标
+        const { sx, sy } = textGlyphScale(el);
+        const height = dot((font?.[1] ?? label.dpi * 3 / 25.4) * sy);
+        const width = dot((font?.[0] ?? label.dpi * 3 / 25.4) * sx);
+        if (!font && el.font !== '0') warnings.push(`${at}：字体 ${el.font} 在 ZPL 中需打印机安装同名字体。`);
         if (/[^\x00-\x7f]/.test(el.content)) warnings.push(`${at}：非 ASCII 字符需打印机安装支持该字符的字体。`);
         const slot = fontSlots.get(el.font);
         if (!slot && isCustomFont(el.font)) warnings.push(`${at}：自定义字体超过 9 个，${el.font} 回退为 ^A@。`);
@@ -307,7 +314,7 @@ export function generateZPL(label: LabelSettings, elements: LabelElement[]): Zpl
       }
       case 'qrcode': {
         const box = estimateZplQrBox(el.cellWidth, el.content, el.ecc);
-        const fo = qrFo(el.x, el.y, box.w, el.rotation ?? 0);
+        const fo = pivotToFo(el.x, el.y, box.w, box.h, el.rotation ?? 0);
         lines.push(`^FO${dot(fo.x)},${dot(fo.y)}^BQ${orientPart},2,${dot(el.cellWidth)}${field(`MM,A${el.content}`)}`);
         if (el.ecc !== 'M') warnings.push(`${at}：ZPL 自动二维码纠错级别由打印机决定，无法固定为 ${el.ecc}。`);
         break;
@@ -534,9 +541,14 @@ export function importZPL(code: string, dpi: number = 203, size?: { width: numbe
         if (mapped.font !== font && font === '0') {
           warnings.push(`字段「${content.slice(0, 16)}」按字号点值推断为字体 ${mapped.font}（原 ZPL 为 ^A0）。`);
         }
+        // ZPL 的 h/w 是字形坐标；TSPL 放大按标签横纵生效，旋转 90°/270° 时互换
+        const r = ((rotation % 360) + 360) % 360;
+        const quarterTurn = r === 90 || r === 270;
+        const xMult = quarterTurn ? mapped.yMult : mapped.xMult;
+        const yMult = quarterTurn ? mapped.xMult : mapped.yMult;
         const box = estimateZplTextBox(content, charW, charH);
         const pivot = foToPivot(x, y, box.w, box.h, rotation);
-        lines.push(`TEXT ${dot(pivot.x)},${dot(pivot.y)},${q(mapped.font)},${rotation},${fmtMult(mapped.xMult)},${fmtMult(mapped.yMult)},${q(content)}`);
+        lines.push(`TEXT ${dot(pivot.x)},${dot(pivot.y)},${q(mapped.font)},${rotation},${fmtMult(xMult)},${fmtMult(yMult)},${q(content)}`);
       } else if (pending.kind === 'barcode') {
         const [codeType, readable] = (pending.code ?? '128:Y').split(':');
         const wide = Math.max(narrow + 1, Math.round(narrow * ratio));
@@ -553,9 +565,9 @@ export function importZPL(code: string, dpi: number = 203, size?: { width: numbe
         // 动态值未知；按实测模板至少预留 Version 2，再按 ^FD 长度扩展更大的版本。
         const size = qrDotSize(dynamic ? content : payload, cell, ecc, dynamic ? 2 : 1);
         const qrRotation = pending.qrRotation ?? 0;
-        if (dynamic && qrRotation === 90) warnings.push(`二维码「${payload.slice(0, 24)}」含动态变量：按至少 Version 2 估算边长，实际值改变 QR 版本时需重新核对 X 坐标。`);
-        const qrX = qrRotation === 90 ? x - size : x;
-        lines.push(`QRCODE ${dot(qrX)},${dot(y)},${ecc},${dot(cell)},A,${qrRotation},M2,S7,${q(payload)}`);
+        if (dynamic && qrRotation !== 0) warnings.push(`二维码「${payload.slice(0, 24)}」含动态变量：按至少 Version 2 估算边长，实际值改变 QR 版本时需重新核对 X 坐标。`);
+        const pivot = foToPivot(x, y, size, size, qrRotation);
+        lines.push(`QRCODE ${dot(pivot.x)},${dot(pivot.y)},${ecc},${dot(cell)},A,${qrRotation},M2,S7,${q(payload)}`);
       }
       pending = null;
       continue;

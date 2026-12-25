@@ -4,6 +4,7 @@
  * 编码与写入节奏对齐佳博 webpage-serial-sdk/bluetooth-printer.html：
  * GBK 编码、CRLF 行尾、带响应写入按 100 字节分片并间隔 50ms。
  */
+import { encodeGbk } from './gbk';
 
 /** 无响应写入的单包负载：BLE 未协商 MTU 时 ATT 有效负载上限为 20 字节 */
 export const BLE_CHUNK_SIZE = 20;
@@ -121,47 +122,15 @@ export function chunkBytes(data: Uint8Array, size: number = BLE_CHUNK_SIZE): Uin
   return chunks;
 }
 
-let gbkTable: Map<string, number> | null = null;
-
-/** 由浏览器内置 GBK 解码器反推「字符 → GBK 双字节」表，避免引入外部编码库 */
-function getGbkTable(): Map<string, number> {
-  if (gbkTable) return gbkTable;
-  const decoder = new TextDecoder('gbk', { fatal: true });
-  const table = new Map<string, number>();
-  for (let lead = 0x81; lead <= 0xfe; lead++) {
-    for (let trail = 0x40; trail <= 0xfe; trail++) {
-      if (trail === 0x7f) continue;
-      try {
-        const char = decoder.decode(new Uint8Array([lead, trail]));
-        if (char.length === 1 && !table.has(char)) table.set(char, (lead << 8) | trail);
-      } catch {
-        /* 未定义码位 */
-      }
-    }
-  }
-  gbkTable = table;
-  return table;
-}
-
 /**
- * 把 TSPL 文本编码为打印机字节流：GBK 编码、行尾统一为 CRLF。
+ * 把 TSPL 文本编码为打印机字节流：GBK 编码、行尾统一为 CRLF，并以 CRLF 结尾。
+ * TSPL 按行解析指令，最后一条 PRINT 没有行尾结束符时打印机不会执行出纸；
  * 佳博等国产 TSPL 打印机按 GBK 解析中文，UTF-8 会乱码；GBK 不支持的字符输出 '?'。
  */
 export function encodeTSPL(text: string): Uint8Array<ArrayBuffer> {
-  const table = getGbkTable();
   const normalized = text.replace(/\r\n|\r|\n/g, '\r\n');
-  const bytes: number[] = [];
-  for (let i = 0; i < normalized.length; i++) {
-    const code = normalized.charCodeAt(i);
-    if (code < 0x80) {
-      bytes.push(code);
-      continue;
-    }
-    const mapped = table.get(normalized[i]);
-    if (mapped === undefined) bytes.push(0x3f);
-    else bytes.push(mapped >> 8, mapped & 0xff);
-  }
-  return Uint8Array.from(bytes);
+  if (!normalized) return new Uint8Array(0);
+  return encodeGbk(normalized.endsWith('\r\n') ? normalized : `${normalized}\r\n`);
 }
 
 /** 从已授权的 GATT 服务里挑选可写特征；优先常见打印特征与带响应的写入 */

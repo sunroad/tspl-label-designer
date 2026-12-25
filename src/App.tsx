@@ -15,6 +15,7 @@ import ElementPropsPanel from './components/ElementPropsPanel';
 import AlignToolbar, { type AlignMode } from './components/AlignToolbar';
 import TsplModal from './components/TsplModal';
 import PrintModal from './components/PrintModal';
+import { openPrintDialog } from './lib/printerSession';
 import ImportModal from './components/ImportModal';
 import type { ImportFormat } from './lib/importFormat';
 import CalibrateModal from './components/CalibrateModal';
@@ -555,7 +556,7 @@ export default function App() {
       <button type="button" aria-label="导入打印机指令" style={iconBtnStyle} onClick={() => setShowImport(true)}><FileInput size={16} strokeWidth={1.8} /></button>
       <button type="button" aria-label="查看 / 复制 TSPL" style={languageButtonStyle} onClick={() => setShowTSPL(true)}><span aria-hidden="true">TSPL</span></button>
       <button type="button" aria-label="转换 / 导出 ZPL II" style={languageButtonStyle} onClick={() => setShowZPL(true)}><span aria-hidden="true">ZPL</span></button>
-      <button type="button" aria-label="蓝牙打印标签" title="蓝牙打印标签" style={iconBtnStyle} onClick={() => setShowPrint(true)}><Printer size={16} strokeWidth={1.8} /></button>
+      <button type="button" aria-label="蓝牙打印标签" title="蓝牙打印标签" style={iconBtnStyle} onClick={() => { setShowPrint(true); openPrintDialog(); }}><Printer size={16} strokeWidth={1.8} /></button>
       <span className="toolbar-divider" />
       <button ref={viewButtonRef} type="button" aria-label={`选择视图，当前${viewLabel}`}
         aria-haspopup="menu" aria-expanded={viewMenuOpen} aria-controls={viewMenuOpen ? viewMenuId : undefined}

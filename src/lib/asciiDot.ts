@@ -1,7 +1,7 @@
 // 内置点阵字体的字符点阵化预览。
 // 说明：打印机固件字形为私有格式、无法获取，这里用「程序点阵化」近似——
 // 用系统字体把字符渲染到 w×h 网格，逐像素量化采样成布尔点阵，供预览逐点画块。
-// 内置 0–5：中文用原尺寸方格、英数用半尺寸方格；.BF2：半角 [12,24]、全角 [24,24]。
+// 内置 1–5：每字符固定 [宽, 高]；.BF2：半角 1 单元、全角 2 单元，行高固定。
 
 import { charDotSize, isCJK, isCJKDotFont } from './fonts';
 
@@ -32,19 +32,15 @@ const isPrintableAscii = (ch: string): boolean => {
 
 /**
  * 把单个字符渲染为 point 点阵（true=墨点）。
- * 内置 0–5：中英按各自字号采样；混排时英数保留半宽、采用中文格高。
- * .BF2：ASCII 半角、中文全角。无法采样时返回 null，由调用方回退。
+ * 内置 1–5：固定字宽；.BF2：ASCII 半角、中文全角。无法采样时返回 null，由调用方回退。
  */
-export function dotMatrix(fontKey: string, ch: string, mixedLineHeight?: number): boolean[][] | null {
+export function dotMatrix(fontKey: string, ch: string): boolean[][] | null {
   // .BF2 仅对可打印 ASCII 做半角点阵；中文走系统字压宽（全角 2 单元）即可
   if (isCJKDotFont(fontKey) && !isPrintableAscii(ch)) return null;
 
   const size = charDotSize(fontKey, ch);
   if (!size) return null;
-  const grid: Grid = {
-    w: size[0],
-    h: mixedLineHeight && !isCJKDotFont(fontKey) && !isCJK(ch) ? mixedLineHeight : size[1],
-  };
+  const grid: Grid = { w: size[0], h: size[1] };
   if (grid.w <= 0 || grid.h <= 0) return null;
 
   const key = `${fontKey}:${grid.w}x${grid.h}:${ch}`;

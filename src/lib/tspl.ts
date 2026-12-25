@@ -1,5 +1,5 @@
-import type { LabelElement, LabelSettings } from '../types';
-import { DOT_FONTS, charDotSize, displayWidth, textWidthDots } from './fonts';
+import type { LabelElement, LabelSettings, TextElement } from '../types';
+import { DOT_FONTS, textWidthDots } from './fonts';
 import { mm2d, fmt } from './units';
 import bwipjs from 'bwip-js/browser';
 
@@ -36,23 +36,35 @@ export function qrDotSize(content: string, cellWidth: number, ecc: string = 'M',
   return modules * Math.max(1, cellWidth);
 }
 
+/**
+ * TSPL 的 x-multiplication / y-multiplication 按标签的横向 / 纵向放大。
+ * 文本旋转 90°/270° 后，字形宽度方向落到标签纵向、高度方向落到标签横向，
+ * 因此字形坐标系内的缩放系数需互换；预览与 ZPL 转换统一以此为基准。
+ */
+export function textGlyphScale(el: Pick<TextElement, 'rotation' | 'xMult' | 'yMult'>): { sx: number; sy: number } {
+  const r = ((el.rotation ?? 0) % 360 + 360) % 360;
+  const xMult = el.xMult || 1;
+  const yMult = el.yMult || 1;
+  return r === 90 || r === 270 ? { sx: yMult, sy: xMult } : { sx: xMult, sy: yMult };
+}
+
 /** 估算元素包围盒，单位「点(dot)」，与 TSPL 指令数值 1:1；dpi 仅用于非点阵字体的 mm→点估算 */
 export function getBox(el: LabelElement, dpi: number = 203): { w: number; h: number } {
   switch (el.type) {
     case 'text': {
       const f = DOT_FONTS[el.font];
+      const { sx, sy } = textGlyphScale(el);
       if (f) {
         return {
-          // 内置字体纯英数按英数字高；混排和 .BF2 按中文行高
-          w: textWidthDots(el.content, el.font) * (el.xMult || 1),
-          h: (Array.from(el.content).some((ch) => charDotSize(el.font, ch)?.[1] === f[1])
-            ? f[1] : charDotSize(el.font, 'A')?.[1] ?? f[1]) * (el.yMult || 1),
+          // 内置数字字体与 .BF2 每字符同高，宽度按半角/全角累加
+          w: textWidthDots(el.content, el.font) * sx,
+          h: f[1] * sy,
         };
       }
       // 非点阵（TrueType/TTF）：3mm 为 1× 基准；xMult/yMult 可含小数以还原 ZPL 绝对点值
       const base = mm2d(3, dpi);
-      const h = base * (el.yMult || 1);
-      const cellW = base * (el.xMult || 1);
+      const h = base * sy;
+      const cellW = base * sx;
       return { w: Math.max(4, Array.from(el.content).length * cellW), h };
     }
     case 'barcode': {
